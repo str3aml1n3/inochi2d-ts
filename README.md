@@ -1,5 +1,7 @@
 # Three.js Inochi2D
 
+> **Inochi Factory** (code-only INP2 character pipeline) lives in [`factory/`](factory/README.md); decisions are in [`docs/decisions/`](docs/decisions/README.md).
+
 A three.js implementation of Inochi2D, do note that I am not a javascript/ts developer, so the quality of the code may be subpar.
 Contributions are welcome!
 

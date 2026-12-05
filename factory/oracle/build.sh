@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Builds the INP2 reference oracle from the pinned official Inochi2D sources.
+#
+# Produces two binaries in $WORK/bin:
+#   inp2-oracle-pristine  official inochi2d:inp exactly at the pinned commit
+#   inp2-oracle-patched   the same, with factory/oracle/patches/*.patch applied
+#
+# Usage:  factory/oracle/build.sh [--install-ldc]
+#   --install-ldc   download the pinned LDC release (sha256-verified) into $WORK/ldc
+#                   instead of using ldc2/dub from PATH.
+#
+# Environment:
+#   INP2_ORACLE_WORK  work directory (default: factory/oracle/.work)
+#
+# Only GitHub/GitLab git fetches are used; code.dlang.org is never contacted.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+WORK="${INP2_ORACLE_WORK:-$HERE/.work}"
+# shellcheck source=pins.env
+source "$HERE/pins.env"
+
+mkdir -p "$WORK/src" "$WORK/bin"
+
+if [[ "${1:-}" == "--install-ldc" ]]; then
+  if [[ "$(uname -s)-$(uname -m)" != "Linux-x86_64" ]]; then
+    echo "--install-ldc only supports Linux x86_64; install LDC $LDC_VERSION yourself." >&2
+    exit 1
+  fi
+  if [[ ! -x "$WORK/ldc/bin/ldc2" ]]; then
+    tarball="$WORK/ldc.tar.xz"
+    curl -fsSL -o "$tarball" \
+      "https://github.com/ldc-developers/ldc/releases/download/v$LDC_VERSION/ldc2-$LDC_VERSION-linux-x86_64.tar.xz"
+    echo "$LDC_SHA256_LINUX_X86_64  $tarball" | sha256sum -c -
+    mkdir -p "$WORK/ldc"
+    tar -xf "$tarball" -C "$WORK/ldc" --strip-components=1
+    rm -f "$tarball"
+  fi
+  export PATH="$WORK/ldc/bin:$PATH"
+fi
+
+command -v ldc2 >/dev/null || { echo "ldc2 not found (try --install-ldc)" >&2; exit 1; }
+command -v dub >/dev/null || { echo "dub not found (try --install-ldc)" >&2; exit 1; }
+
+fetch_pinned() { # name url commit
+  local name="$1" url="$2" commit="$3" dir="$WORK/src/$1"
+  if [[ -d "$dir/.git" ]] && [[ "$(git -C "$dir" rev-parse HEAD)" == "$commit" ]]; then
+    return
+  fi
+  rm -rf "$dir"
+  git init -q "$dir"
+  git -C "$dir" remote add origin "$url"
+  GIT_LFS_SKIP_SMUDGE=1 git -C "$dir" fetch -q --depth 1 origin "$commit"
+  git -C "$dir" -c advice.detachedHead=false checkout -q FETCH_HEAD
+  [[ "$(git -C "$dir" rev-parse HEAD)" == "$commit" ]] || { echo "pin mismatch for $name" >&2; exit 1; }
+}
+
+IFS='|' read -r sdk_name sdk_url sdk_commit <<<"$INOCHI2D_SDK"
+fetch_pinned "$sdk_name" "$sdk_url" "$sdk_commit"
+while IFS='|' read -r name url commit; do
+  [[ -z "$name" ]] && continue
+  fetch_pinned "$name" "$url" "$commit"
+done <<<"$DEPS"
+
+# Patched copy of the SDK.
+rm -rf "$WORK/sdk-patched"
+cp -r "$WORK/src/inochi2d" "$WORK/sdk-patched"
+for p in "$HERE"/patches/*.patch; do
+  git -C "$WORK/sdk-patched" apply "$p"
+done
+
+selections() { # sdk_dir
+  local sdk="$1"
+  printf '{\n  "fileVersion": 1,\n  "versions": {\n'
+  printf '    "inochi2d": {"path": "%s"},\n' "$sdk"
+  local first=1
+  for nv in $DEP_VERSIONS; do
+    local n="${nv%%=*}"
+    [[ $first == 1 ]] || printf ',\n'
+    first=0
+    printf '    "%s": {"path": "%s"}' "$n" "$WORK/src/$n"
+  done
+  printf '\n  }\n}\n'
+}
+
+build_variant() { # variant sdk_dir
+  local variant="$1" sdk="$2" dir="$WORK/build-$1"
+  rm -rf "$dir"
+  mkdir -p "$dir"
+  cp -r "$HERE/source" "$dir/source"
+  cat >"$dir/dub.sdl" <<EOF
+name "inp2-oracle"
+targetType "executable"
+targetPath "$WORK/bin"
+targetName "inp2-oracle-$variant"
+dependency "inochi2d:inp" path="$sdk"
+EOF
+  selections "$sdk" >"$dir/dub.selections.json"
+  (cd "$dir" && dub build -q --compiler=ldc2 --skip-registry=all)
+}
+
+build_variant pristine "$WORK/src/inochi2d"
+build_variant patched "$WORK/sdk-patched"
+
+echo "built: $WORK/bin/inp2-oracle-pristine $WORK/bin/inp2-oracle-patched"

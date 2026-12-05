@@ -1,0 +1,54 @@
+name: factory
+
+on:
+  push:
+    paths: ["factory/**", "docs/decisions/**", ".github/workflows/factory.yml"]
+  pull_request:
+    paths: ["factory/**", "docs/decisions/**", ".github/workflows/factory.yml"]
+
+defaults:
+  run:
+    working-directory: factory
+
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: factory/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  runtime:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: factory/package-lock.json
+      - uses: actions/cache@v4
+        with:
+          path: factory/oracle/.work
+          key: oracle-${{ hashFiles('factory/oracle/pins.env', 'factory/oracle/build.sh', 'factory/oracle/patches/**', 'factory/oracle/source/**') }}
+      - run: npm ci
+      - run: npm run oracle:build
+      - run: npm run test:runtime
+      - name: Compile the minimal character
+        run: |
+          set +e
+          npx tsx src/cli.ts compile test/fixtures/characters/minimal/character.json --out out
+          code=$?
+          # 3 = loads only in the patched official reader (ADR-0003); anything else is a failure.
+          test "$code" -eq 3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factory-out
+          path: factory/out

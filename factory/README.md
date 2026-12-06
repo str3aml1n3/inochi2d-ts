@@ -60,14 +60,18 @@ stage failed; `64` usage.
 
 ## Stages
 
-`read-ir → validate-ir → load-artwork → build-plan → native-build → verify-stream → runtime-load → upstream-check`
+`read-ir → validate-ir → load-artwork → build-plan → native-build → verify-stream → runtime-load → draw-check → pose-check → physics-check → animation-check → upstream-check`
 
 | Stage | Checks |
 |---|---|
-| validate-ir | JSON Schema 0.1.0, unique layer ids, no other IR versions |
+| validate-ir | JSON Schema 0.2.0 (0.1.0 validated and migrated, ADR-0016), unique layer ids, sides of paired roles, landmark order; unknown versions refused |
 | load-artwork | file inside the IR folder, sha256 matches, valid PNG, fits the canvas |
-| build-plan | plan matches schema 0.1.0, indices/parents/textures in range |
+| build-plan | plan matches schema 0.5.0, indices/parents/textures/masks/animation lanes in range |
 | native-build | official SDK constructs, `Puppet.serialize`, `writeINP` |
 | verify-stream | strict TS decoder accepts it; root is `INP_SECT`,`TEX_SECT`; TEX_SECT holds exactly the input PNGs |
-| runtime-load | official `Puppet.fromStream` (patched): node tree, names, types, transforms, zsort, meshes, texture sizes match the plan; re-serialized payload equals the written one except the documented losses |
+| runtime-load | official `Puppet.fromStream` (patched): node tree, names, types, transforms, zsort, meshes, texture sizes match the plan; re-serialized payload equals the written one (lossless) |
+| draw-check | official `Puppet.draw`: every part drawn once, back to front, with its masks (ADR-0012) |
+| pose-check | each parameter at its extremes moves exactly the parts it is bound to (ADR-0008) |
+| physics-check | each physics driver swings when its anchor moves, and settles (ADR-0009) |
+| animation-check | each animation hits its keyframes, stays in range, moves the puppet and loops without a seam (ADR-0011) |
 | upstream-check | what the unpatched SDK does (recorded, not fatal) |

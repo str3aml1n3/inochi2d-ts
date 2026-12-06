@@ -20,3 +20,4 @@ A decision is changed by adding a new record that supersedes the old one, not by
 | [0013](0013-lattice-deformer-not-used.md) | LatticeDeformer is not used at the pin; MeshDeformer is the deformer | Accepted |
 | [0014](0014-bridge-session.md) | A resident bridge session for the viewer and frame-heavy QA | Accepted |
 | [0015](0015-threejs-viewer.md) | Three.js viewer on the official draw list, tested with Playwright | Accepted |
+| [0016](0016-character-ir-0.2.md) | Character IR 0.2.0: anatomy roles, sides, depth hints and landmarks | Accepted |

@@ -4,6 +4,7 @@ import type { CharacterIR } from "../../src/ir/types.js";
 import { planFromIR } from "../../src/plan/from-ir.js";
 import { IDLE, idleAnimation } from "../../src/rig/generate.js";
 import { planProblems } from "../../src/plan/validate.js";
+import { validateIR } from "../../src/ir/validate.js";
 
 const ir = (): CharacterIR => JSON.parse(readFileSync(new URL("../fixtures/characters/minimal/character.json", import.meta.url), "utf8"));
 const sizes = [
@@ -162,5 +163,55 @@ describe("generated Idle animation (ADR-0011)", () => {
 
   it("is left out when there are no parameters to animate", () => {
     expect(idleAnimation([])).toEqual([]);
+  });
+});
+
+describe("generated rig from IR 0.2.0 anatomy (face fixture)", () => {
+  const faceIR = (): CharacterIR => {
+    const v = validateIR(JSON.parse(readFileSync(new URL("../fixtures/characters/face/character.json", import.meta.url), "utf8")));
+    if (!v.ok) throw new Error("face fixture invalid");
+    return v.ir;
+  };
+  const facePlan = () => {
+    const ir = faceIR();
+    const dims = ir.layers.map((l) => {
+      const png = readFileSync(new URL(`../fixtures/characters/face/${l.artwork.path}`, import.meta.url));
+      return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+    });
+    return { ir, plan: planFromIR(ir, dims, ir.layers.map((l) => `t/${l.id}.png`)) };
+  };
+
+  it("groups fine roles by region: torso, shirt and neck with the body; ears, eyes and every hair layer with the head", () => {
+    const { plan } = facePlan();
+    const parentName = (name: string) => plan.nodes[plan.nodes.find((n) => n.name === name)!.parent!]!.name;
+    for (const n of ["Torso", "Shirt", "Neck"]) expect(parentName(n)).toBe("Body Group");
+    for (const n of ["Left Ear", "Right Iris", "Left Upper Lash", "Back Hair", "Bangs", "Left Side Hair"]) expect(parentName(n)).toBe("Head Group");
+    expect(planProblems(plan)).toEqual([]);
+  });
+
+  it("one pendulum per hair layer, whatever its kind", () => {
+    const { plan } = facePlan();
+    expect(plan.nodes.filter((n) => n.type === "SimplePhysics").map((n) => n.name)).toEqual([
+      "Back Hair Physics",
+      "Right Side Hair Physics",
+      "Left Side Hair Physics",
+      "Bangs Physics",
+    ]);
+  });
+
+  it("parallax follows depth: features move with the turn, back hair and ears against it, side hair not at all", () => {
+    const { plan } = facePlan();
+    const head = plan.parameters!.find((p) => p.name === "Head Angle")!;
+    const shiftX = (name: string) => {
+      const node = plan.nodes.findIndex((n) => n.name === name);
+      const b = head.bindings.find((b) => b.node === node && b.property === "transform.t.x");
+      return b ? (b.values[2]![1] as number) : 0;
+    };
+    expect(shiftX("Left Iris")).toBeGreaterThan(0);
+    expect(shiftX("Bangs")).toBeGreaterThan(0);
+    expect(shiftX("Back Hair")).toBeLessThan(0);
+    expect(shiftX("Left Ear")).toBeLessThan(0);
+    expect(shiftX("Back Hair")).toBeLessThan(shiftX("Left Ear"));
+    expect(shiftX("Left Side Hair")).toBe(0);
   });
 });

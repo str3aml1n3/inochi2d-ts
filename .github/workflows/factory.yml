@@ -47,7 +47,7 @@ jobs:
       - name: Compile the fixture characters
         run: |
           set +e
-          for c in minimal chibi; do
+          for c in minimal chibi face; do
             npx tsx src/cli.ts compile "test/fixtures/characters/$c/character.json" --out out
             code=$?
             # 3 = loads only in the patched pinned SDK (ADR-0007); anything else is a failure.

@@ -1,5 +1,5 @@
 /**
- * Headless compiler pipeline: character IR (0.1.0) -> native INP2 puppet.
+ * Headless compiler pipeline: character IR (0.2.0; 0.1.0 migrated on read) -> native INP2 puppet.
  *
  *   read-ir -> validate-ir -> load-artwork -> build-plan -> native-build
  *     -> verify-stream -> runtime-load -> draw-check -> pose-check -> physics-check -> animation-check
@@ -25,7 +25,7 @@ import { PLAN_SCHEMA_PATH, planProblems } from "../plan/validate.js";
 import { sha256Hex } from "../util/hash.js";
 import { readPngInfo } from "../util/png.js";
 
-export const FACTORY_VERSION = "0.10.0";
+export const FACTORY_VERSION = "0.11.0";
 
 /** The SDK's serialized TypeId where it differs from the class name (meshdeformer.d: `@TypeId("MeshGroup")`). */
 const SERIALIZED_TYPE: Record<string, string> = { MeshDeformer: "MeshGroup" };
@@ -542,7 +542,7 @@ export function compileCharacter(irPath: string, options: CompileOptions): Compi
     if (!v.ok) throw new StageFailure("validate-ir", `${v.issues.length} schema issue(s)`, v.issues);
     const ir = v.ir;
     name = ir.character.id;
-    pass("validate-ir");
+    pass("validate-ir", v.migratedFrom ? { migratedFrom: v.migratedFrom, to: IR_VERSION } : undefined);
 
     // load-artwork
     const art = loadArtwork(ir, dirname(irPath));

@@ -172,6 +172,18 @@ describe("viewer: chibi fixture", () => {
   });
 });
 
+describe("viewer: face fixture (IR 0.2.0)", () => {
+  it("the rest pose matches the IR's flattened artwork pixel for pixel", async () => {
+    const FACE = fileURLToPath(new URL("../fixtures/characters/face/character.json", import.meta.url));
+    const r = compileCharacter(FACE, { outDir: mkdtempSync(join(out, "face-")), bridge: bridge() });
+    if (!r.ok) throw new Error("face did not compile");
+    const { page } = await open(r.puppetPath!, "auto=0&canvas=200x280&scale=1");
+    const d = diff(await shot(page), await composite(page, FACE));
+    expect(Math.max(...d)).toBeLessThanOrEqual(8);
+    expect(errors).toEqual([]);
+  });
+});
+
 describe("viewer: masks", () => {
   it("clips a masked part to its source and cuts a dodged part out of it", async () => {
     const dir = mkdtempSync(join(out, "masks-"));

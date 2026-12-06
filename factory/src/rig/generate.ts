@@ -25,7 +25,7 @@
  * the IR; Inochi2D draws higher zsort first, so zsort = layerCount - 1 - index.
  * Plan node order is the depth-first order of the tree the SDK builds.
  */
-import type { CharacterIR, LayerRole } from "../ir/types.js";
+import { ROLES, type CharacterIR, type LayerIR, type LayerRole } from "../ir/types.js";
 import { PLAN_VERSION, type KeypointValue, type PlanAnimation, type PlanAnimationLane, type PlanBinding, type PlanNode, type PlanParameter, type PlanPart, type PlanPhysics, type PuppetPlan } from "../plan/types.js";
 import { gridMesh, round } from "./mesh.js";
 
@@ -34,10 +34,20 @@ export interface LayerSize {
   height: number;
 }
 
-export const BODY_ROLES: readonly LayerRole[] = ["body", "clothing"];
-export const HEAD_ROLES: readonly LayerRole[] = ["head", "face", "eye", "eyebrow", "mouth", "nose", "hair"];
-/** Roles that sit in front of the face plane and move further when the head turns. */
-export const FEATURE_ROLES: readonly LayerRole[] = ["eye", "eyebrow", "mouth", "nose"];
+const rolesIn = (region: "body" | "head") => (Object.keys(ROLES) as LayerRole[]).filter((r) => ROLES[r].region === region);
+export const BODY_ROLES: readonly LayerRole[] = rolesIn("body");
+export const HEAD_ROLES: readonly LayerRole[] = rolesIn("head");
+/** Roles that sit in front of the face plane and move further when the head turns (depth 1 unless the IR says otherwise). */
+export const FEATURE_ROLES: readonly LayerRole[] = [
+  "eye", "eye-white", "iris", "eye-highlight", "eyelash-upper", "eyelash-lower", "eye-closed", "eyebrow",
+  "nose", "mouth", "mouth-interior", "teeth", "tongue", "lip-upper", "lip-lower", "cheek-blush", "hair-front",
+];
+/** Default parallax depth of roles behind the face plane: they shift against a head turn. */
+export const BACK_DEPTH: Partial<Record<LayerRole, number>> = { "hair-back": -0.5, ear: -0.3 };
+/** Hair roles; each hair layer gets its own pendulum (ADR-0009). */
+export const HAIR_ROLES: readonly LayerRole[] = ["hair", "hair-front", "hair-side", "hair-back"];
+/** Parallax depth of a layer: the IR's hint, else 1 for features, the BACK_DEPTH default, or 0. */
+export const depthOf = (l: LayerIR): number => l.depth ?? (FEATURE_ROLES.includes(l.role) ? 1 : (BACK_DEPTH[l.role] ?? 0));
 /** Roles whose mesh bulges toward a head turn. */
 export const HEAD_SURFACE_ROLES: readonly LayerRole[] = ["head", "face"];
 
@@ -87,7 +97,7 @@ interface Rect {
   right: number;
   bottom: number;
 }
-const hairLayers = (ir: CharacterIR) => ir.layers.filter((l) => l.role === "hair");
+const hairLayers = (ir: CharacterIR) => ir.layers.filter((l) => HAIR_ROLES.includes(l.role));
 const union = (rs: Rect[]): Rect => ({
   left: Math.min(...rs.map((r) => r.left)),
   top: Math.min(...rs.map((r) => r.top)),
@@ -150,7 +160,7 @@ export function planFromIR(ir: CharacterIR, sizes: LayerSize[], texturePaths: st
     headGroup = addGroup(GROUP_NAMES.head, bodyGroup ?? 0, [round((headRect.left + headRect.right) / 2), headRect.bottom]);
     headLayers.forEach((i) => addPart(i, headGroup!));
     // One pendulum per hair layer, anchored at the top centre of the hair.
-    for (const i of headLayers.filter((i) => ir.layers[i]!.role === "hair")) {
+    for (const i of headLayers.filter((i) => HAIR_ROLES.includes(ir.layers[i]!.role))) {
       const r = rects[i]!;
       const anchor: [number, number] = [round((r.left + r.right) / 2), r.top];
       const name = hairLayers(ir).length > 1 ? `${ir.layers[i]!.name} Physics` : "Hair Physics";
@@ -186,9 +196,10 @@ export function planFromIR(ir: CharacterIR, sizes: LayerSize[], texturePaths: st
     for (const i of headLayers) {
       const role = ir.layers[i]!.role;
       const node = partIndex.get(i)!;
-      if (FEATURE_ROLES.includes(role)) {
-        bindings.push({ node, property: "transform.t.x", values: grid((sx) => round(sx * a * RIG.featureParallax)) });
-        bindings.push({ node, property: "transform.t.y", values: grid((_, sy) => round(sy * b * RIG.featureParallax)) });
+      const depth = depthOf(ir.layers[i]!);
+      if (depth !== 0) {
+        bindings.push({ node, property: "transform.t.x", values: grid((sx) => round(sx * a * RIG.featureParallax * depth)) });
+        bindings.push({ node, property: "transform.t.y", values: grid((_, sy) => round(sy * b * RIG.featureParallax * depth)) });
       }
       if (HEAD_SURFACE_ROLES.includes(role)) {
         const { width, height } = sizes[i]!;

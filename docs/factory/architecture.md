@@ -11,7 +11,7 @@ fields, and no step needs a graphical editor.
 ## Data flow
 
 ```
-character.json (IR 0.1.0) + layer PNGs
+character.json (IR 0.2.0; 0.1.0 migrated) + layer PNGs
         │  read-ir, validate-ir, load-artwork            [TypeScript]
         ▼
 <id>.plan.json (puppet plan 0.5.0) + <id>.textures/*.png
@@ -40,7 +40,7 @@ inochi-bridge-patched build                               [D, official SDK @3897
 
 | Path | Language | Role |
 |---|---|---|
-| `factory/schemas/character-ir/0.1.0` | JSON Schema | Character description: canvas, layered artwork with roles and sha256 |
+| `factory/schemas/character-ir/0.2.0` | JSON Schema | Character description: canvas, landmarks, layered artwork with anatomy roles, sides, depth hints and sha256 (0.1.0 still read, ADR-0016) |
 | `factory/schemas/puppet-plan/0.5.0` | JSON Schema | Which SDK objects to construct: nodes, parts, meshes, masks, textures, transforms, parameters, bindings, physics drivers, deformers and animations |
 | `factory/src/ir`, `src/plan`, `src/rig` | TS | IR validation, IR → plan with a generated rig (grid meshes, role groups, parameters) |
 | `factory/src/pipeline/compile.ts` | TS | Stage runner, reports, diagnostics |

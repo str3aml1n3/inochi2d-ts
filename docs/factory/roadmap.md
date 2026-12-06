@@ -172,7 +172,7 @@ runs without the native server. Same Playwright suite must pass on both.
 
 ### Phase C. Anatomy-level IR and analysis
 
-**C1. IR 0.2.0** — fine roles with sides (`eye-white.l`, `iris.l`,
+**C1. IR 0.2.0** *(done, ADR-0016)* — fine roles with sides (`eye-white.l`, `iris.l`,
 `upper-lash.l`, `eye-closed.l`, `mouth-interior`, `mouth-closed`,
 `hair-front`, `hair-side.l`, `hair-back`, `neck`, `torso`, `arm-upper.l`…),
 landmarks (eye centres/corners, mouth corners, nose tip, chin, neck base,
@@ -183,7 +183,7 @@ Tests: schema, migration, landmark sanity (inside canvas, eyes above mouth…).
 centroid, principal axis; landmark estimation from layers when absent.
 Files: `src/analysis/`. Tests on synthetic shapes with known answers.
 
-**C3. Realistic placeholder fixture** — a hand-made programmatic face with the
+**C3. Realistic placeholder fixture** *(done: `face`, 20 layers with sides and landmarks; closed-eye and mouth-interior layers wait for E4/E5)* — a hand-made programmatic face with the
 C1 parts (for infrastructure tests only).
 
 ### Phase D. Meshes

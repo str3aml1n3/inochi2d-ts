@@ -21,6 +21,13 @@ export function planProblems(plan: unknown): string[] {
       return;
     }
     if (n.type !== "Part") return;
+    const sources = new Set<number>();
+    (n.masks ?? []).forEach((m, k) => {
+      const at = `/nodes/${i}/masks/${k}`;
+      if (m.source >= i || p.nodes[m.source]?.type !== "Part") problems.push(`${at}/source must reference an earlier Part`);
+      if (sources.has(m.source)) problems.push(`${at}/source duplicates another mask`);
+      sources.add(m.source);
+    });
     const { vertices, uvs, indices } = n.mesh;
     if (vertices.length % 2 || uvs.length % 2) problems.push(`/nodes/${i}/mesh vertices and uvs must be x,y pairs`);
     if (vertices.length !== uvs.length) problems.push(`/nodes/${i}/mesh has ${vertices.length / 2} vertices but ${uvs.length / 2} uvs`);

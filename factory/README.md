@@ -10,8 +10,9 @@ The official runtime loads it back, and the pipeline checks the result. The
 rig is generated from layer roles (ADR-0008): grid meshes, a body group
 pivoting at the hips and a head group at the neck, and parameters
 (Head Angle, Body Angle, Breath, and a physics-driven Hair Sway), plus a
-looping Idle animation (ADR-0011). Pose-check, physics-check and
-animation-check stages prove in the official runtime that each parameter
+looping Idle animation (ADR-0011). Draw-check, pose-check, physics-check and
+animation-check stages prove that the runtime draws every part once, back to
+front, with its masks (ADR-0012), in the official runtime that each parameter
 moves exactly the parts it should, that hair swings and settles, and that
 each animation hits its keyframes and loops cleanly.
 
@@ -28,7 +29,7 @@ Docs: [architecture](../docs/factory/architecture.md) ·
 | | |
 |---|---|
 | Format | INP2 only (`TRNSRTS2`). INP1 input is refused by the TS decoder |
-| SDK | Inochi2D/inochi2d@`38977d2` (0.9 dev; last commit with a complete parameter system) + 13 local bug-fix patches (and 1 in nulib) |
+| SDK | Inochi2D/inochi2d@`38977d2` (0.9 dev; last commit with a complete parameter system) + 16 local bug-fix patches (and 1 in nulib) |
 | Compiler | LDC 1.43.0 (sha256-pinned), all D dependencies pinned by commit |
 
 ## Use

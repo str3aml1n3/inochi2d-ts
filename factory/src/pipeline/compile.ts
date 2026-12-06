@@ -2,7 +2,7 @@
  * Headless compiler pipeline: character IR (0.1.0) -> native INP2 puppet.
  *
  *   read-ir -> validate-ir -> load-artwork -> build-plan -> native-build
- *     -> verify-stream -> runtime-load -> pose-check -> physics-check -> animation-check
+ *     -> verify-stream -> runtime-load -> draw-check -> pose-check -> physics-check -> animation-check
  *     -> upstream-check
  *
  * Construction, serialization and loading all happen in the official
@@ -18,14 +18,14 @@ import { isDeepStrictEqual } from "node:util";
 import { decodeINP2, toCanonical, type Canonical, DataObject } from "../inp2/index.js";
 import { IR_SCHEMA_PATH, validateIR, type IRIssue } from "../ir/validate.js";
 import { IR_VERSION, type CharacterIR } from "../ir/types.js";
-import { bridgeBuild, bridgeDump, bridgeInspect, bridgePose, bridgeSimulate, bridgeAnimate, sdkPin, type Bridge, type InspectedNode, type Inspection } from "../native/bridge.js";
+import { bridgeBuild, bridgeDump, bridgeInspect, bridgePose, bridgeSimulate, bridgeAnimate, bridgeDraw, sdkPin, type Bridge, type InspectedNode, type Inspection } from "../native/bridge.js";
 import { planFromIR } from "../plan/from-ir.js";
 import { PLAN_VERSION, type PuppetPlan } from "../plan/types.js";
 import { PLAN_SCHEMA_PATH, planProblems } from "../plan/validate.js";
 import { sha256Hex } from "../util/hash.js";
 import { readPngInfo } from "../util/png.js";
 
-export const FACTORY_VERSION = "0.7.0";
+export const FACTORY_VERSION = "0.8.0";
 
 /** The SDK's serialized TypeId where it differs from the class name (meshdeformer.d: `@TypeId("MeshGroup")`). */
 const SERIALIZED_TYPE: Record<string, string> = { MeshDeformer: "MeshGroup" };
@@ -38,6 +38,7 @@ export type StageName =
   | "native-build"
   | "verify-stream"
   | "runtime-load"
+  | "draw-check"
   | "pose-check"
   | "physics-check"
   | "animation-check"
@@ -222,6 +223,8 @@ export function structureMismatches(plan: PuppetPlan, art: { width: number; heig
       if (got.node.mesh?.vertices !== p.mesh.vertices.length / 2 || got.node.mesh?.triangles !== p.mesh.indices.length / 3)
         problems.push(`${where}: mesh ${JSON.stringify(got.node.mesh)}`);
       if (!isDeepStrictEqual(got.node.textureSlots, p.textures)) problems.push(`${where}: texture slots ${JSON.stringify(got.node.textureSlots)}`);
+      const masks = (p.masks ?? []).map((m) => ({ source: plan.nodes[m.source]?.name ?? null, mode: m.mode }));
+      if (!isDeepStrictEqual(got.node.masks ?? [], masks)) problems.push(`${where}: masks ${JSON.stringify(got.node.masks)}`);
     }
   });
 
@@ -268,6 +271,58 @@ export function structureMismatches(plan: PuppetPlan, art: { width: number; heig
     });
   });
   return problems;
+}
+
+export interface DrawCheckDetail {
+  /** Parts in the order the runtime draws them (back to front). */
+  order: string[];
+  masked: string[];
+  commands: number;
+}
+
+/**
+ * Runs the official Puppet.draw at rest and checks the DrawList against the
+ * plan: every Part is drawn exactly once, with its whole index range; Parts
+ * are drawn from the highest effective zsort (sum along the parent chain) to
+ * the lowest; a masked Part is drawn in maskedDraw state right after one
+ * defineMask command per mask, naming the plan's sources and modes in order;
+ * an unmasked Part is drawn in normal state.
+ */
+export function drawCheck(bin: string, file: string, plan: PuppetPlan): { problems: string[]; detail: DrawCheckDetail } {
+  const problems: string[] = [];
+  const r = bridgeDraw(bin, file);
+  if (!r.ok) return { problems: [`draw failed: ${r.error}`], detail: { order: [], masked: [], commands: 0 } };
+  const parts = plan.nodes.flatMap((n, i) => (n.type === "Part" ? [{ n, i }] : []));
+  const zsort = (i: number): number => {
+    const n = plan.nodes[i]!;
+    return (n.type === "Part" ? n.zsort : 0) + (n.parent === undefined ? 0 : zsort(n.parent));
+  };
+  const drawn = r.commands.filter((c) => c.state === "normal" || c.state === "maskedDraw");
+  const order = drawn.map((c) => c.part ?? "?");
+  for (const { n } of parts) {
+    const count = order.filter((name) => name === n.name).length;
+    if (count !== 1) problems.push(`${n.name} is drawn ${count} times`);
+  }
+  if (drawn.length !== parts.length) problems.push(`${drawn.length} draws for ${parts.length} parts`);
+  const byName = new Map(parts.map(({ n, i }) => [n.name, { n, i, z: zsort(i) }]));
+  drawn.forEach((c, k) => {
+    const part = c.part === null ? undefined : byName.get(c.part);
+    if (!part) return;
+    if (c.elements !== part.n.mesh.indices.length) problems.push(`${part.n.name} draws ${c.elements} indices, its mesh has ${part.n.mesh.indices.length}`);
+    const prev = k > 0 && drawn[k - 1]!.part !== null ? byName.get(drawn[k - 1]!.part!) : undefined;
+    if (prev && prev.z < part.z) problems.push(`${part.n.name} (zsort ${part.z}) is drawn after ${prev.n.name} (zsort ${prev.z})`);
+    const masks = part.n.masks ?? [];
+    if (c.state !== (masks.length ? "maskedDraw" : "normal")) problems.push(`${part.n.name} is drawn in ${c.state} state`);
+    if (masks.length) {
+      const at = r.commands.indexOf(c);
+      const defs = r.commands.slice(at - masks.length, at);
+      const expected = masks.map((m) => ({ part: plan.nodes[m.source]!.name, state: "defineMask", mask: m.mode }));
+      const got = defs.map((d) => ({ part: d.part, state: d.state, mask: d.mask }));
+      if (!isDeepStrictEqual(got, expected)) problems.push(`${part.n.name} mask definitions are ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`);
+    }
+  });
+  const masked = parts.filter(({ n }) => n.masks?.length).map(({ n }) => n.name);
+  return { problems, detail: { order, masked, commands: r.commands.length } };
 }
 
 export interface PoseCheckDetail {
@@ -560,6 +615,11 @@ export function compileCharacter(irPath: string, options: CompileOptions): Compi
         ...loaded.inspection.messages,
       ]);
     pass("runtime-load", { sdk: "patched", knownRoundTripLosses: diff });
+
+    // draw-check: the official Puppet.draw draws every part once, back to front, with its masks.
+    const drawn = drawCheck(options.bridge.patched, puppetPath, plan);
+    if (drawn.problems.length) throw new StageFailure("draw-check", "the runtime's draw list does not match the plan", drawn.problems);
+    pass("draw-check", drawn.detail);
 
     // pose-check: every parameter moves exactly the parts it is bound to (or their descendants).
     const posed = poseCheck(options.bridge.patched, puppetPath, plan);

@@ -28,7 +28,11 @@
     `animate <file.inp2> <index> <frames> <dt> [loop]`
         Plays a stored animation with physics on (see cmdAnimate).
 
-    The plan format is factory/schemas/puppet-plan/0.4.0.schema.json. It is
+    `draw <file.inp2> [<param>=<x>[,<y>] ...]`
+        Runs one update and the official Puppet.draw, and prints the DrawList
+        commands in draw order (see cmdDraw).
+
+    The plan format is factory/schemas/puppet-plan/0.5.0.schema.json. It is
     read with the official inp JSON reader.
 */
 module compiler;
@@ -121,6 +125,25 @@ uint[] readIndices(ref DataNode arr, string where) {
     return result;
 }
 
+struct MaskSpec {
+    Part part;
+    Visual source;
+    MaskingMode mode;
+    bool done;
+}
+
+/** Sets obj[key] = value on the serialized node whose "guid" is `guid`. */
+bool setInTree(ref DataNode obj, string guid, string key, DataNode value) {
+    if (has(obj, "guid") && obj["guid"].text == guid) {
+        obj[key] = value;
+        return true;
+    }
+    if (has(obj, "children"))
+        foreach (ref child; obj["children"].array)
+            if (setInTree(child, guid, key, value)) return true;
+    return false;
+}
+
 Parameter buildParameter(ref DataNode p, Node[] nodes, string where) {
     ref DataNode iv = req(p, "isVec2", where);
     if (!iv.isType(DataNodeType.boolean_))
@@ -211,11 +234,12 @@ Parameter buildParameter(ref DataNode p, Node[] nodes, string where) {
 
 public int cmdBuild(string planPath, string outPath) {
     DataNode plan = readJsonFile(planPath);
-    if (req(plan, "planVersion", "plan").text != "0.4.0")
-        throw new Exception("unsupported planVersion " ~ plan["planVersion"].text.idup ~ " (supported: 0.4.0)");
+    if (req(plan, "planVersion", "plan").text != "0.5.0")
+        throw new Exception("unsupported planVersion " ~ plan["planVersion"].text.idup ~ " (supported: 0.5.0)");
     string baseDir = dirOf(planPath);
 
     Puppet puppet = nogc_new!Puppet();
+    puppet.root.localZSort = 0;   // see the zsort note in the node loop
     puppet.properties.name = nstring(req(req(plan, "puppet", "plan"), "name", "puppet").text);
 
     // Textures: decode with the official TextureData loader (proves the
@@ -240,6 +264,7 @@ public int cmdBuild(string planPath, string outPath) {
     Node[] nodes;
     static struct PhysicsLink { SimplePhysics node; int parameter; string where; }
     PhysicsLink[] physicsLinks;
+    MaskSpec[] maskSpecs;
     foreach (i, ref n; req(plan, "nodes", "plan").array) {
         string where = format("nodes[%d]", i);
         Node parent = puppet.root;
@@ -276,6 +301,17 @@ public int cmdBuild(string planPath, string outPath) {
                 Part part = nogc_new!Part(md, partTex, parent);
                 if (has(n, "zsort"))
                     part.localZSort = inum(n["zsort"]);
+                if (has(n, "masks"))
+                    foreach (mi, ref m; n["masks"].array) {
+                        string mw = format("%s.masks[%d]", where, mi);
+                        int src = inum(req(m, "source", mw));
+                        if (src < 0 || src >= nodes.length || !cast(Visual) nodes[src])
+                            throw new Exception(mw ~ ".source: must reference an earlier Part");
+                        string mode = req(m, "mode", mw).text.idup;
+                        if (mode != "mask" && mode != "dodge")
+                            throw new Exception(mw ~ ".mode: unknown mode " ~ mode);
+                        maskSpecs ~= MaskSpec(part, cast(Visual) nodes[src], mode == "dodge" ? MaskingMode.dodge : MaskingMode.mask);
+                    }
                 node = part;
                 break;
             case "MeshDeformer":
@@ -324,6 +360,11 @@ public int cmdBuild(string planPath, string outPath) {
                 throw new Exception(where ~ ": unsupported node type " ~ type);
         }
         node.name = nstring(req(n, "name", where).text);
+        // Node's zsort base defaults to float.init (NaN) at the pin, and a
+        // NaN anywhere up the tree makes every descendant's zSort NaN, which
+        // turns the draw sort into a no-op. Every node gets an explicit value.
+        if (!cast(Part) node)
+            node.localZSort = 0;
         if (has(n, "translation")) {
             vec2 t = readVec2(n["translation"], where ~ ".translation");
             node.localTransform.translation = vec3(t.x, t.y, 0);
@@ -349,6 +390,24 @@ public int cmdBuild(string planPath, string outPath) {
     // Payload via the official serializer.
     DataNode root = DataNode.createObject();
     puppet.serialize(root);
+    // Masks: Visual keeps its mask list private and has no API to add one, so
+    // the SDK's own MaskBinding serializer writes each binding into its
+    // Part's serialized object, where Part.onSerialize puts "masks" (ADR-0012).
+    foreach (target; maskSpecs) {
+        if (target.done) continue;
+        DataNode list = DataNode.createArray();
+        foreach (ref m; maskSpecs)
+            if (m.part is target.part) {
+                MaskBinding mb;
+                mb.maskSrcGUID = m.source.guid;
+                mb.mode = m.mode;
+                list ~= mb.serialize();
+                m.done = true;
+            }
+        auto guid = target.part.guid.toString();
+        if (!setInTree(root[INP_TAG_PAYLOAD]["nodes"], guid[].idup, "masks", list))
+            throw new Exception("masked part not found in the serialized tree");
+    }
     if (animations.length) {
         DataNode list = DataNode.createArray();
         foreach (ref an; animations)
@@ -411,6 +470,13 @@ void describeNode(ref Appender!string o, Node node, uint depth) {
             if (!first) o ~= ",";
             first = false;
             o ~= format("%d", node.puppet.getTextureSlotIndexFor(tex));
+        }
+        o ~= `],"masks":[`;
+        foreach (mi, m; part.masks) {
+            if (mi) o ~= ",";
+            o ~= `{"source":`;
+            if (m.maskSrc) jsonString(o, m.maskSrc.name[]); else o ~= "null";
+            o ~= format(`,"mode":"%s"}`, m.mode == MaskingMode.dodge ? "dodge" : m.mode == MaskingMode.mask ? "mask" : "none");
         }
         o ~= "]";
     }
@@ -741,6 +807,74 @@ public int cmdAnimate(string path, string indexArg, string framesArg, string dtA
         o ~= "}}";
     }
     o ~= "]}";
+    writeln(o[]);
+    return 0;
+}
+
+void collectParts(Node node, ref Part[] parts) {
+    if (auto part = cast(Part) node) parts ~= part;
+    foreach (child; node.children) collectParts(child, parts);
+}
+
+/**
+    `draw <file.inp2> [<param>=<x>[,<y>] ...]`: loads, sets parameters, runs
+    one update (drivers off) and the official `Puppet.draw`, then prints the
+    DrawList: every command (draw state, blend mode, mask mode, index range)
+    with the Part whose mesh allocation it draws, in draw order. Parts
+    allocate in tree pre-order during postUpdate, which is how allocations
+    are matched to Parts (checked against vertex counts).
+*/
+public int cmdDraw(string path, string[] assignments) {
+    import std.string : lastIndexOf;
+    string error;
+    Puppet puppet = loadPuppet(path, error);
+    if (!puppet) {
+        stderr.writeln("error: load failed: ", error);
+        return 2;
+    }
+    foreach (a; assignments) {
+        auto eq = a.lastIndexOf('=');
+        if (eq < 0) throw new Exception("bad assignment " ~ a);
+        findParam(puppet, a[0 .. eq]).value = parseValue(a[eq + 1 .. $]);
+    }
+    puppet.enableDrivers = false;
+    puppet.update(1.0f / 60.0f);
+    puppet.draw(1.0f / 60.0f);
+    DrawList dl = puppet.drawList;
+    Part[] parts;
+    collectParts(puppet.root, parts);
+    auto allocs = dl.allocations;
+    if (allocs.length != parts.length)
+        throw new Exception(format("%d draw list allocations for %d parts", allocs.length, parts.length));
+    foreach (i, ref al; allocs)
+        if (al.vtxCount != parts[i].deformPoints.length)
+            throw new Exception("allocation order does not match the part tree");
+    immutable string[] STATES = ["normal", "defineMask", "maskedDraw", "compositeBegin", "compositeEnd", "compositeBlit"];
+    immutable string[] MASKS = ["none", "mask", "dodge"];
+    Appender!string o;
+    o ~= `{"commands":[`;
+    bool first = true;
+    foreach (ref cmd; dl.commands) {
+        if (!first) o ~= ",";
+        first = false;
+        o ~= `{"part":`;
+        bool found = false;
+        foreach (i, ref al; allocs)
+            if (cmd.elemCount && al.idxOffset == cmd.idxOffset && al.vtxOffset == cmd.vtxOffset) {
+                jsonString(o, parts[i].name[]);
+                found = true;
+                break;
+            }
+        if (!found) o ~= "null";
+        o ~= format(`,"state":"%s","blend":%d,"mask":"%s","elements":%d}`,
+            cmd.state < STATES.length ? STATES[cmd.state] : "unknown", cast(uint) cmd.blendMode,
+            cmd.maskMode < MASKS.length ? MASKS[cmd.maskMode] : "unknown", cmd.elemCount);
+    }
+    o ~= `],"vertices":`;
+    o ~= format("%d", dl.vertices.length);
+    o ~= `,"indices":`;
+    o ~= format("%d", dl.indices.length);
+    o ~= "}";
     writeln(o[]);
     return 0;
 }

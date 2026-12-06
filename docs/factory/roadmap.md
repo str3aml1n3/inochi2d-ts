@@ -129,7 +129,7 @@ H can run in parallel with C–G once A is done.
   interpolation formula between them; loop wraps; bad lanes rejected.
 - Done when: an animation survives write/load and moves parts in the runtime.
 
-**A2. Masks** — plan `masks` on Part (source, mode mask/dodge); round trip;
+**A2. Masks** *(done, ADR-0012; also found and patched three draw-path defects and added the `draw-check` stage)* — plan `masks` on Part (source, mode mask/dodge); round trip;
 draw list shows mask commands. Needed for iris-inside-eye-white. Tests:
 round trip, DrawList contains define-mask/masked-draw for the masked part.
 Done when a masked part loads and its draw commands are correct.
@@ -145,7 +145,7 @@ Needed by the viewer and by fast QA.
 
 ### Phase B. Viewer and visual tests
 
-**B1. DrawList export** — bridge command returning the official DrawList for a
+**B1. DrawList export** *(command list done in A2: `draw`; vertex/UV/texture export remains)* — bridge command returning the official DrawList for a
 frame: vertices (pos+uv), indices, commands (texture, blend, mask state,
 ranges) and texture pixels. Tests: counts match parts; UVs within [0,1];
 command order = zsort order.

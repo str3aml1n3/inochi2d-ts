@@ -89,6 +89,7 @@ describe("headless compiler: minimal character", () => {
       "native-build:pass",
       "verify-stream:pass",
       "runtime-load:pass",
+      "draw-check:pass",
       "pose-check:pass",
       "physics-check:pass",
       "animation-check:pass",
@@ -139,7 +140,7 @@ describe("headless compiler: minimal character", () => {
 });
 
 describe("native bridge refuses bad plans", () => {
-  const plan = (nodes: unknown[]) => ({ planVersion: "0.4.0", puppet: { name: "x" }, textures: [], nodes });
+  const plan = (nodes: unknown[]) => ({ planVersion: "0.5.0", puppet: { name: "x" }, textures: [], nodes });
   const cases: [string, unknown, RegExp][] = [
     ["unsupported plan version", { ...plan([]), planVersion: "9" }, /unsupported planVersion/],
     ["unsupported node type", plan([{ type: "Bone", name: "b" }]), /unsupported node type/],

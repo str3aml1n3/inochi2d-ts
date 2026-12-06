@@ -66,6 +66,8 @@ export interface InspectedNode {
   zsort?: number;
   mesh?: { vertices: number; triangles: number };
   textureSlots?: number[];
+  /** Masks as the runtime resolved them; source is null when its GUID did not resolve. */
+  masks?: { source: string | null; mode: string }[];
   physics?: {
     parameter: string | null;
     model: string;
@@ -180,4 +182,22 @@ export function bridgeAnimate(bin: string, file: string, index: number, frames: 
   const r = run(bin, ["animate", file, String(index), String(frames), String(dt), ...(loop ? ["loop"] : [])]);
   if (r.status !== 0) return { ok: false, error: r.stderr || `exit ${r.status}` };
   return { ok: true, frames: (JSON.parse(r.stdout) as { frames: AnimatedFrame[] }).frames };
+}
+
+export interface DrawCommand {
+  /** The Part whose mesh the command draws, or null for commands without a mesh. */
+  part: string | null;
+  state: "normal" | "defineMask" | "maskedDraw" | "compositeBegin" | "compositeEnd" | "compositeBlit" | "unknown";
+  blend: number;
+  mask: "none" | "mask" | "dodge" | "unknown";
+  elements: number;
+}
+
+export type DrawResult = { ok: true; commands: DrawCommand[]; vertices: number; indices: number } | { ok: false; error: string };
+/** Loads `file`, sets the values, runs one update and the official Puppet.draw, and returns the DrawList commands. */
+export function bridgeDraw(bin: string, file: string, values: Record<string, number | [number, number]> = {}): DrawResult {
+  const args = Object.entries(values).map(([name, v]) => `${name}=${Array.isArray(v) ? v.join(",") : v}`);
+  const r = run(bin, ["draw", file, ...args]);
+  if (r.status !== 0) return { ok: false, error: r.stderr || `exit ${r.status}` };
+  return { ok: true, ...(JSON.parse(r.stdout) as { commands: DrawCommand[]; vertices: number; indices: number }) };
 }

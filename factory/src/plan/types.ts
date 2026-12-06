@@ -1,5 +1,5 @@
-/** TypeScript view of schemas/puppet-plan/0.4.0.schema.json. */
-export const PLAN_VERSION = "0.4.0" as const;
+/** TypeScript view of schemas/puppet-plan/0.5.0.schema.json. */
+export const PLAN_VERSION = "0.5.0" as const;
 
 export interface PlanTexture {
   path: string;
@@ -21,6 +21,14 @@ export interface PlanPart extends PlanNodeBase {
   zsort: number;
   textures: number[];
   mesh: { vertices: number[]; uvs: number[]; indices: number[] };
+  /** Masks applied when drawing this Part; sources are earlier Parts (ADR-0012). */
+  masks?: PlanMask[];
+}
+
+export interface PlanMask {
+  source: number;
+  /** mask: draw only where the source is drawn; dodge: only where it is not. */
+  mode: "mask" | "dodge";
 }
 
 /** The SDK's SimplePhysics driver (a pendulum writing into a parameter). */

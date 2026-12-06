@@ -55,6 +55,7 @@ describe("generated rig: chibi fixture", () => {
       "native-build:pass",
       "verify-stream:pass",
       "runtime-load:pass",
+      "draw-check:pass",
       "pose-check:pass",
       "physics-check:pass",
       "animation-check:pass",

@@ -16,6 +16,7 @@ moves exactly the parts it should, and that hair swings and settles.
 Docs: [architecture](../docs/factory/architecture.md) ·
 [INP2 investigation](../docs/factory/inp2-investigation.md) ·
 [native build](../docs/factory/native-build.md) ·
+[Roadmap](../docs/factory/roadmap.md) ·
 [Three.js feasibility](../docs/factory/threejs-feasibility.md) ·
 [risks](../docs/factory/risks.md) ·
 [decisions](../docs/decisions/README.md)

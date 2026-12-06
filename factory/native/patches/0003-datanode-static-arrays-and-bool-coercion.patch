@@ -1,8 +1,8 @@
 diff --git a/modules/inp/source/inp/format/node.d b/modules/inp/source/inp/format/node.d
-index 5121153..7d248d2 100644
+index 950b605..164b0bf 100644
 --- a/modules/inp/source/inp/format/node.d
 +++ b/modules/inp/source/inp/format/node.d
-@@ -45,7 +45,7 @@ template dataNodeTypeOf(T) {
+@@ -41,7 +41,7 @@ template dataNodeTypeOf(T) {
          enum dataNodeTypeOf = DataNodeType.blob_;
      } else static if (is(T : string)) {
          enum dataNodeTypeOf = DataNodeType.string_;
@@ -11,3 +11,16 @@ index 5121153..7d248d2 100644
          enum dataNodeTypeOf = DataNodeType.array_;
      } else static if (is(T == class) || is(T == struct)) {
          enum dataNodeTypeOf = DataNodeType.object_;
+@@ -277,6 +277,12 @@ public:
+     */
+     T tryCoerce(T)(T defaultValue = T.init) nothrow pure {
+         switch(dataType) {
++            case DataNodeType.boolean_:
++                static if (is(T == bool))
++                    return dataStore.boolean_;
++                else
++                    return defaultValue;
++
+             case DataNodeType.string_:
+                 static if (is(T == string))
+                     return dataStore.string_;

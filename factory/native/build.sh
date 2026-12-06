@@ -6,7 +6,7 @@
 # Produces two binaries in $WORK/bin:
 #   inochi-bridge-pristine  official SDK exactly at the pinned commit
 #   inochi-bridge-patched   the same, with factory/native/patches/*.patch applied
-#                           (INP2 reader fixes, see docs/decisions/0003)
+#                           (local defect fixes, see docs/decisions/0006 and 0007)
 #
 # Usage:  factory/native/build.sh [--install-ldc]
 #   --install-ldc   download the pinned LDC release (sha256-verified) into $WORK/ldc-<version>
@@ -60,6 +60,8 @@ fetch_pinned() { # name url commit
 
 IFS='|' read -r sdk_name sdk_url sdk_commit <<<"$INOCHI2D_SDK"
 fetch_pinned "$sdk_name" "$sdk_url" "$sdk_commit"
+IFS='|' read -r samples_name samples_url samples_commit <<<"$SAMPLES"
+fetch_pinned "$samples_name" "$samples_url" "$samples_commit"
 while IFS='|' read -r name url commit; do
   [[ -z "$name" ]] && continue
   fetch_pinned "$name" "$url" "$commit"
@@ -93,6 +95,10 @@ targetPath "$WORK/bin"
 targetName "inochi-bridge-$variant"
 dependency "inochi2d" path="$sdk"
 subConfiguration "inochi2d" "static"
+# The pinned SDK defaults nurt (its replacement D runtime) to enabled, which
+# removes Phobos. The bridge is a normal druntime program, so disable it.
+dependency "nurt" version="*"
+subConfiguration "nurt" "nurt-disabled"
 EOF
   (cd "$dir" && dub build -q --compiler=ldc2 --skip-registry=all)
 }

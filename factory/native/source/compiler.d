@@ -3,19 +3,23 @@
 
     `build <plan.json> <out.inp2>`
         Constructs a Puppet with the official object model (Puppet, Node,
-        Part, MeshData, Texture, Parameter1D), serializes the payload with the
-        official `Puppet.serialize` (every node/mesh/parameter field comes from
-        the SDK's own onSerialize code) and writes the stream with the official
-        `writeINP` (INP2). The only hand-built section is TEX_SECT, because the
-        SDK at the pinned commit has no texture serializer (Puppet.toStream is a
-        stub). It is built to match `Puppet.loadTextures`, the official loader.
+        Part, MeshData, Texture, Parameter, Value/DeformationParameterBinding),
+        serializes the payload with the official `Puppet.serialize` (every
+        node/mesh/parameter/binding field comes from the SDK's own onSerialize
+        code) and writes the stream with the official `writeINP` (INP2). The
+        only hand-built section is TEX_SECT, because `Puppet.toStream` is a stub
+        at the pinned commit. It is built to match `Puppet.loadTextures`.
 
     `inspect <file.inp2>`
         Loads the file with the official `Puppet.fromStream`, runs one
         `update`, and prints a JSON summary of what the runtime constructed,
         plus the canonical dump of the payload the SDK re-serializes.
 
-    The plan format is factory/schemas/puppet-plan/0.1.0.schema.json. It is
+    `pose <file.inp2> [<param>=<x>[,<y>] ...]`
+        Loads the file, sets parameter values, runs one `update`, and prints
+        each Part's deformed world-space vertices and transform offset.
+
+    The plan format is factory/schemas/puppet-plan/0.2.0.schema.json. It is
     read with the official inp JSON reader.
 */
 module compiler;
@@ -42,28 +46,6 @@ import oracle : dump, jsonString;
 
 private:
 
-__gshared string[] sinkMessages;
-
-extern (C) void sinkError(const(char)* msg, const(char)* file, uint line) @nogc nothrow {
-    (cast(void function(string, const(char)*) @nogc nothrow)&recordSinkNoThrow)("error", msg);
-}
-
-extern (C) void sinkWarning(const(char)* msg, const(char)* file, uint line) @nogc nothrow {
-    (cast(void function(string, const(char)*) @nogc nothrow)&recordSinkNoThrow)("warning", msg);
-}
-
-extern (C) void sinkInfo(const(char)* msg, const(char)* file, uint line) @nogc nothrow {
-}
-
-void recordSink(string level, const(char)* msg) {
-    import core.stdc.string : strlen;
-    sinkMessages ~= level ~ ": " ~ msg[0 .. strlen(msg)].idup;
-}
-
-void recordSinkNoThrow(string level, const(char)* msg) nothrow {
-    try { recordSink(level, msg); } catch (Exception) {}
-}
-
 ubyte[] numemCopy(const(ubyte)[] raw) {
     ubyte[] data = nu_malloca!ubyte(raw.length);
     data[] = raw[];
@@ -74,7 +56,7 @@ DataNode readJsonFile(string path) {
     ubyte[] raw = cast(ubyte[]) std.file.read(path);
     ubyte[] data = numemCopy(raw);
     auto ms = new MemoryStream(data);
-    auto res = readJson(ms, raw.length);
+    auto res = readJson(ms);
     if (!res)
         throw new Exception("plan is not valid JSON: " ~ res.error.idup);
     return res.get();
@@ -89,10 +71,19 @@ int inum(ref DataNode n) {
 }
 
 ref DataNode req(ref DataNode obj, string key, string where) {
-    auto p = key in obj;
-    if (!p)
+    if (!obj.isObject || key !in obj)
         throw new Exception(where ~ ": missing \"" ~ key ~ "\"");
-    return *p;
+    return obj[key];
+}
+
+bool has(ref DataNode obj, string key) {
+    return obj.isObject && (key in obj) && !obj[key].isType(DataNodeType.undefined);
+}
+
+vec2 readVec2(ref DataNode arr, string where) {
+    if (!arr.isArray || arr.length != 2)
+        throw new Exception(where ~ ": expected [x, y]");
+    return vec2(num(arr[0]), num(arr[1]));
 }
 
 string dirOf(string path) {
@@ -120,10 +111,98 @@ uint[] readIndices(ref DataNode arr, string where) {
     return result;
 }
 
+Parameter buildParameter(ref DataNode p, Node[] nodes, string where) {
+    ref DataNode iv = req(p, "isVec2", where);
+    if (!iv.isType(DataNodeType.boolean_))
+        throw new Exception(where ~ ".isVec2: expected a boolean");
+    bool isVec2 = iv.tryCoerce!bool(false);
+    auto param = nogc_new!Parameter(req(p, "name", where).text.idup, isVec2);
+    param.min = readVec2(req(p, "min", where), where ~ ".min");
+    param.max = readVec2(req(p, "max", where), where ~ ".max");
+    param.defaults = readVec2(req(p, "defaults", where), where ~ ".defaults");
+    param.value = param.defaults;
+
+    // Axis points are normalized (0..1) breakpoints. Parameter.insertAxisPoint
+    // at the pin overwrites instead of inserting, so the list is set directly,
+    // before any binding exists (bindings size their keypoint grids from it).
+    ref DataNode axes = req(p, "axisPoints", where);
+    if (!axes.isArray || axes.length != 2)
+        throw new Exception(where ~ ".axisPoints: expected two axes");
+    foreach (a; 0 .. 2) {
+        ref DataNode axis = axes[a];
+        string aw = format("%s.axisPoints[%d]", where, a);
+        if (!axis.isArray || axis.length < 2)
+            throw new Exception(aw ~ ": need at least two points");
+        if (!isVec2 && a == 1 && axis.length != 2)
+            throw new Exception(aw ~ ": a 1D parameter keeps the Y axis at [0, 1]");
+        param.axisPoints[a].resize(axis.length);
+        foreach (k; 0 .. axis.length) {
+            float v = num(axis[k]);
+            if ((k == 0 && v != 0) || (k == axis.length - 1 && v != 1) || (k > 0 && v <= param.axisPoints[a][k - 1]))
+                throw new Exception(aw ~ ": points must rise strictly from 0 to 1");
+            param.axisPoints[a][k] = v;
+        }
+    }
+    uint xCount = param.axisPointCount(0), yCount = param.axisPointCount(1);
+
+    if (has(p, "bindings")) {
+        foreach (bi, ref b; p["bindings"].array) {
+            string bw = format("%s.bindings[%d]", where, bi);
+            int ni = inum(req(b, "node", bw));
+            if (ni < 0 || ni >= nodes.length)
+                throw new Exception(bw ~ ": node index out of range");
+            Node target = nodes[ni];
+            string prop = req(b, "property", bw).text.idup;
+            bool isDeform = prop == "deform";
+            if (isDeform) {
+                if (!cast(IDeformable) target)
+                    throw new Exception(bw ~ ": deform needs a deformable node");
+            } else if (!target.hasProperty(prop)) {
+                throw new Exception(bw ~ ": node has no property " ~ prop);
+            }
+            if (param.getBinding(target, prop))
+                throw new Exception(bw ~ ": duplicate binding");
+
+            ParameterBinding binding = param.createBinding(target, prop, false);
+            binding.clear();
+
+            ref DataNode values = req(b, "values", bw);
+            if (!values.isArray || values.length != xCount)
+                throw new Exception(bw ~ format(".values: expected %d columns (X axis points)", xCount));
+            foreach (x; 0 .. xCount) {
+                ref DataNode col = values[x];
+                if (!col.isArray || col.length != yCount)
+                    throw new Exception(bw ~ format(".values[%d]: expected %d entries (Y axis points)", x, yCount));
+                foreach (y; 0 .. yCount) {
+                    ref DataNode v = col[y];
+                    if (v.isType(DataNodeType.undefined))
+                        continue;   // unset keypoint, interpolated by the SDK
+                    string vw = format("%s.values[%d][%d]", bw, x, y);
+                    if (isDeform) {
+                        auto db = cast(DeformationParameterBinding) binding;
+                        vec2[] offs = readVec2s(v, vw);
+                        if (offs.length != (cast(IDeformable) target).deformPoints.length)
+                            throw new Exception(vw ~ ": one offset per mesh vertex is required");
+                        db.update(vec2u(x, y), offs);
+                    } else {
+                        (cast(ValueParameterBinding) binding).setValue(vec2u(x, y), num(v));
+                    }
+                }
+            }
+            if (has(b, "interpolation")) {
+                string mode = b["interpolation"].text.idup;
+                binding.interpolateMode = mode == "nearest" ? InterpolateMode.nearest : InterpolateMode.linear;
+            }
+            param.addBinding(binding);
+        }
+    }
+    return param;
+}
+
 public int cmdBuild(string planPath, string outPath) {
     DataNode plan = readJsonFile(planPath);
-    if (req(plan, "planVersion", "plan").text != "0.1.0")
-        throw new Exception("unsupported planVersion " ~ plan["planVersion"].text.idup ~ " (supported: 0.1.0)");
+    if (req(plan, "planVersion", "plan").text != "0.2.0")
+        throw new Exception("unsupported planVersion " ~ plan["planVersion"].text.idup ~ " (supported: 0.2.0)");
     string baseDir = dirOf(planPath);
 
     Puppet puppet = nogc_new!Puppet();
@@ -152,13 +231,11 @@ public int cmdBuild(string planPath, string outPath) {
     foreach (i, ref n; req(plan, "nodes", "plan").array) {
         string where = format("nodes[%d]", i);
         Node parent = puppet.root;
-        if (auto pp = "parent" in n) {
-            if (!(*pp).isType(DataNodeType.undefined)) {
-                int pi = inum(*pp);
-                if (pi < 0 || pi >= nodes.length)
-                    throw new Exception(where ~ ": parent must reference an earlier node");
-                parent = nodes[pi];
-            }
+        if (has(n, "parent")) {
+            int pi = inum(n["parent"]);
+            if (pi < 0 || pi >= nodes.length)
+                throw new Exception(where ~ ": parent must reference an earlier node");
+            parent = nodes[pi];
         }
 
         Node node;
@@ -185,32 +262,25 @@ public int cmdBuild(string planPath, string outPath) {
                     partTex ~= textures[tIndex];
                 }
                 Part part = nogc_new!Part(md, partTex, parent);
-                if (auto z = "zsort" in n)
-                    part.zSort = inum(*z);
+                if (has(n, "zsort"))
+                    part.localZSort = inum(n["zsort"]);
                 node = part;
                 break;
             default:
                 throw new Exception(where ~ ": unsupported node type " ~ type);
         }
         node.name = nstring(req(n, "name", where).text);
-        if (auto t = "translation" in n) {
-            node.localTransform.translation = vec3(num((*t)[0]), num((*t)[1]), 0);
+        if (has(n, "translation")) {
+            vec2 t = readVec2(n["translation"], where ~ ".translation");
+            node.localTransform.translation = vec3(t.x, t.y, 0);
         }
         nodes ~= node;
     }
 
-    // Parameters.
-    if (auto params = "parameters" in plan) {
-        foreach (i, ref p; (*params).array) {
-            string where = format("parameters[%d]", i);
-            if (req(p, "type", where).text != "1D")
-                throw new Exception(where ~ ": only 1D parameters are supported");
-            auto param = nogc_new!Parameter1D(req(p, "name", where).text.idup);
-            param.min = num(req(p, "min", where));
-            param.max = num(req(p, "max", where));
-            param.defaults = num(req(p, "default", where));
-            puppet.addParameter(param);
-        }
+    // Parameters, with their bindings, through the official object model.
+    if (has(plan, "parameters")) {
+        foreach (i, ref p; plan["parameters"].array)
+            puppet.addParameter(buildParameter(p, nodes, format("parameters[%d]", i)));
     }
 
     // Payload via the official serializer.
@@ -248,7 +318,7 @@ void describeNode(ref Appender!string o, Node node, uint depth) {
     o ~= format(`,"translation":[%.9g,%.9g]`, t.x, t.y);
     if (auto part = cast(Part) node) {
         MeshData md = MeshData(part.mesh);
-        o ~= format(`,"zsort":%d,"mesh":{"vertices":%d,"triangles":%d}`, part.zSort, md.vertices.length, md.indices.length / 3);
+        o ~= format(`,"zsort":%.9g,"mesh":{"vertices":%d,"triangles":%d}`, part.localZSort, md.vertices.length, md.indices.length / 3);
         o ~= `,"textureSlots":[`;
         bool first = true;
         foreach (tex; part.textures) {
@@ -268,25 +338,122 @@ void describeNode(ref Appender!string o, Node node, uint depth) {
     o ~= "]}";
 }
 
-public int cmdInspect(string path) {
-    IOSink sink;
-    sink.error = &sinkError;
-    sink.warning = &sinkWarning;
-    sink.info = &sinkInfo;
+void describeParameters(ref Appender!string o, Puppet puppet) {
+    o ~= `[`;
+    foreach (i, p; puppet.parameters) {
+        if (i) o ~= ",";
+        o ~= `{"name":`;
+        jsonString(o, p.name[]);
+        o ~= format(`,"isVec2":%s,"min":[%.9g,%.9g],"max":[%.9g,%.9g],"defaults":[%.9g,%.9g],"axisPoints":[`,
+            p.isVec2 ? "true" : "false", p.min.x, p.min.y, p.max.x, p.max.y, p.defaults.x, p.defaults.y);
+        foreach (a; 0 .. 2) {
+            if (a) o ~= ",";
+            o ~= "[";
+            foreach (k, v; p.axisPoints[a][]) {
+                if (k) o ~= ",";
+                o ~= format("%.9g", v);
+            }
+            o ~= "]";
+        }
+        o ~= `],"bindings":[`;
+        foreach (bi, b; p.bindings[]) {
+            if (bi) o ~= ",";
+            o ~= `{"node":`;
+            Node bn = b.getNode();
+            if (bn) jsonString(o, bn.name[]); else o ~= "null";
+            o ~= `,"property":`;
+            jsonString(o, b.getName());
+            o ~= format(`,"setCount":%d}`, b.getSetCount());
+        }
+        o ~= "]}";
+    }
+    o ~= "]";
+}
 
+// World-space vertex positions of every Part after an update: exactly what
+// the SDK hands a renderer through its DrawList.
+void describeGeometry(ref Appender!string o, Node node, ref bool first) {
+    if (auto part = cast(Part) node) {
+        if (!first) o ~= ",";
+        first = false;
+        o ~= `{"name":`;
+        jsonString(o, node.name[]);
+        // Parameter-driven transform offset (what value bindings write).
+        auto off = part.localTransformOffset;
+        o ~= format(`,"offset":{"translation":[%.6g,%.6g],"rotation":%.6g}`,
+            off.translation.x, off.translation.y, off.rotation.z);
+        o ~= `,"vertices":[`;
+        // After update, Part.deformPoints holds the deformed points with the
+        // world matrix applied (DeformedMesh.pushMatrix), i.e. what the
+        // DrawList receives.
+        foreach (k, v; part.deformPoints) {
+            if (k) o ~= ",";
+            o ~= format("%.6g,%.6g", v.x, v.y);
+        }
+        o ~= "]}";
+    }
+    foreach (child; node.children)
+        describeGeometry(o, child, first);
+}
+
+Puppet loadPuppet(string path, out string error) {
     ubyte[] raw = cast(ubyte[]) std.file.read(path);
     ubyte[] data = numemCopy(raw);
     auto ms = new MemoryStream(data);
-    auto res = Puppet.fromStream(ms, sink);
-    Appender!string o;
+    auto res = Puppet.fromStream(ms);
     if (!res) {
+        error = res.error.idup;
+        return null;
+    }
+    return res.get();
+}
+
+/**
+    `pose <file> [<param>=<x>,<y> ...]`: load, set parameter values, run one
+    update, and print each Part's world-space vertices.
+*/
+public int cmdPose(string path, string[] assignments) {
+    string error;
+    Puppet puppet = loadPuppet(path, error);
+    if (!puppet) {
+        stderr.writeln("error: load failed: ", error);
+        return 2;
+    }
+    foreach (a; assignments) {
+        import std.string : indexOf, lastIndexOf;
+        import std.conv : to;
+        auto eq = a.lastIndexOf('=');
+        if (eq < 0) throw new Exception("bad assignment " ~ a);
+        string name = a[0 .. eq], val = a[eq + 1 .. $];
+        auto comma = val.indexOf(',');
+        vec2 v = comma < 0 ? vec2(val.to!float, 0) : vec2(val[0 .. comma].to!float, val[comma + 1 .. $].to!float);
+        Parameter found;
+        foreach (p; puppet.parameters)
+            if (p.name[] == name) found = p;
+        if (!found) throw new Exception("no parameter named " ~ name);
+        found.value = v;
+    }
+    puppet.update(1.0f / 60.0f);
+    Appender!string o;
+    o ~= `{"parts":[`;
+    bool first = true;
+    describeGeometry(o, puppet.root, first);
+    o ~= "]}";
+    writeln(o[]);
+    return 0;
+}
+
+public int cmdInspect(string path) {
+    Appender!string o;
+    string error;
+    Puppet puppet = loadPuppet(path, error);
+    if (!puppet) {
         o ~= `{"loaded":false,"error":`;
-        jsonString(o, res.error);
+        jsonString(o, error);
         o ~= "}";
         writeln(o[]);
         return 2;
     }
-    Puppet puppet = res.get();
     puppet.update(1.0f / 60.0f);
 
     o ~= `{"loaded":true,"name":`;
@@ -299,21 +466,9 @@ public int cmdInspect(string path) {
     }
     o ~= `],"root":`;
     describeNode(o, puppet.root, 0);
-    o ~= `,"parameters":[`;
-    foreach (i, p; puppet.parameters) {
-        if (i) o ~= ",";
-        o ~= `{"name":`;
-        jsonString(o, p.name[]);
-        if (auto p1 = cast(Parameter1D) p)
-            o ~= format(`,"type":"1D","min":%.9g,"max":%.9g,"default":%.9g`, p1.min, p1.max, p1.defaults);
-        o ~= "}";
-    }
-    o ~= `],"messages":[`;
-    foreach (i, m; sinkMessages) {
-        if (i) o ~= ",";
-        jsonString(o, m);
-    }
-    o ~= `],"reserialized":`;
+    o ~= `,"parameters":`;
+    describeParameters(o, puppet);
+    o ~= `,"messages":[],"reserialized":`;
     DataNode again = DataNode.createObject();
     puppet.serialize(again);
     dump(o, again);

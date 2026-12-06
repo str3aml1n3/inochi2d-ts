@@ -1,0 +1,41 @@
+diff --git a/source/inochi2d/core/serde/deserializers.d b/source/inochi2d/core/serde/deserializers.d
+index 7744ef3..3d9f128 100644
+--- a/source/inochi2d/core/serde/deserializers.d
++++ b/source/inochi2d/core/serde/deserializers.d
+@@ -3,6 +3,7 @@ import inochi2d.core.serde;
+ import inochi2d.core.math;
+ import inochi2d.core;
+ import numath;
++import std.traits : isArray, isDynamicArray, isStaticArray;
+ 
+ /**
+     Interface for classes that can be deserialized to JSON with custom code
+@@ -34,10 +35,12 @@ enum isDeserializable(T) =
+         The deserialized vector
+ */
+ void onDeserialize(T)(ref T dst, ref DataNode value) @nogc if (isVector!T) {
+-    foreach (i, element; value.array) {
+-        if (i >= T.dimension)
++    if (!value.isArray)
++        return;
++    foreach (i, ref element; value.array) {
++        if (i >= T.dimensions)
+             break;
+-        dst.vector[i] = element.get!(T.vt);
++        dst.data[i] = element.tryCoerce!(T.VT);
+     }
+ }
+ 
+diff --git a/source/inochi2d/core/serde/package.d b/source/inochi2d/core/serde/package.d
+index 5dc44bc..453f375 100644
+--- a/source/inochi2d/core/serde/package.d
++++ b/source/inochi2d/core/serde/package.d
+@@ -135,7 +135,7 @@ DataNode serialize(T)(auto ref T toSerialize) @nogc {
+             }
+         } else static if (isAggregateType!T) {
+ 
+-            DataNode obj;
++            DataNode obj = DataNode.createObject();
+             toSerialize.onSerialize(obj);
+             return obj;
+         } else {

@@ -1,6 +1,6 @@
 /**
  * Runs the native bridge (factory/native): the official Inochi2D SDK at the
- * pinned commit. Two builds exist (docs/decisions/0005):
+ * pinned commit. Two builds exist (docs/decisions/0005, 0007):
  *   patched:  pinned SDK + factory/native/patches. Used to build and load.
  *   pristine: pinned SDK unchanged. Used to report upstream defects.
  */
@@ -69,12 +69,23 @@ export interface InspectedNode {
   children: InspectedNode[];
 }
 
+export interface InspectedParameter {
+  name: string;
+  isVec2: boolean;
+  min: [number, number];
+  max: [number, number];
+  defaults: [number, number];
+  axisPoints: [number[], number[]];
+  /** node is the bound node's name, or null when the runtime could not resolve it. */
+  bindings: { node: string | null; property: string; setCount: number }[];
+}
+
 export interface Inspection {
   loaded: true;
   name: string;
   textures: ({ width: number; height: number; channels: number } | null)[];
   root: InspectedNode;
-  parameters: { name: string }[];
+  parameters: InspectedParameter[];
   messages: string[];
   reserialized: Canonical;
 }
@@ -93,4 +104,21 @@ export function bridgeInspect(bin: string, file: string): InspectResult {
     return { ok: false, error };
   }
   return { ok: true, inspection: JSON.parse(r.stdout) as Inspection };
+}
+
+export interface PosedPart {
+  name: string;
+  /** Transform offset written by value bindings this frame. */
+  offset: { translation: [number, number]; rotation: number };
+  /** Deformed world-space vertices after update, flat x,y pairs (what the SDK's DrawList receives). */
+  vertices: number[];
+}
+
+export type PoseResult = { ok: true; parts: PosedPart[] } | { ok: false; error: string };
+/** Loads `file`, sets the given parameter values, runs one update, and reports every Part's geometry. */
+export function bridgePose(bin: string, file: string, values: Record<string, number | [number, number]> = {}): PoseResult {
+  const args = Object.entries(values).map(([name, v]) => `${name}=${Array.isArray(v) ? v.join(",") : v}`);
+  const r = run(bin, ["pose", file, ...args]);
+  if (r.status !== 0) return { ok: false, error: r.stderr || `exit ${r.status}` };
+  return { ok: true, parts: (JSON.parse(r.stdout) as { parts: PosedPart[] }).parts };
 }

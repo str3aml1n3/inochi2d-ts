@@ -1,5 +1,5 @@
-/** TypeScript view of schemas/puppet-plan/0.1.0.schema.json. */
-export const PLAN_VERSION = "0.1.0" as const;
+/** TypeScript view of schemas/puppet-plan/0.2.0.schema.json. */
+export const PLAN_VERSION = "0.2.0" as const;
 
 export interface PlanTexture {
   path: string;
@@ -25,9 +25,58 @@ export interface PlanPart extends PlanNodeBase {
 
 export type PlanNode = PlanGroupNode | PlanPart;
 
+/** Properties the SDK's Node.setProperty accepts on any node. */
+export const NODE_PROPERTIES = [
+  "zSort",
+  "transform.t.x",
+  "transform.t.y",
+  "transform.t.z",
+  "transform.r.x",
+  "transform.r.y",
+  "transform.r.z",
+  "transform.s.x",
+  "transform.s.y",
+] as const;
+
+/** Extra properties Part.setProperty accepts. */
+export const PART_PROPERTIES = [
+  "opacity",
+  "tint.r",
+  "tint.g",
+  "tint.b",
+  "screenTint.r",
+  "screenTint.g",
+  "screenTint.b",
+  "emissionStrength",
+] as const;
+
+export type BindingProperty = (typeof NODE_PROPERTIES)[number] | (typeof PART_PROPERTIES)[number] | "deform";
+
+/** values[x][y]: a number (value binding), a flat x,y offset list (deform), or null for an unset keypoint. */
+export type KeypointValue = number | number[] | null;
+
+export interface PlanBinding {
+  node: number;
+  property: BindingProperty;
+  values: KeypointValue[][];
+  interpolation?: "linear" | "nearest";
+}
+
+export interface PlanParameter {
+  name: string;
+  isVec2: boolean;
+  min: [number, number];
+  max: [number, number];
+  defaults: [number, number];
+  /** Normalized keypoint positions per axis, strictly rising from 0 to 1. */
+  axisPoints: [number[], number[]];
+  bindings: PlanBinding[];
+}
+
 export interface PuppetPlan {
   planVersion: typeof PLAN_VERSION;
   puppet: { name: string };
   textures: PlanTexture[];
   nodes: PlanNode[];
+  parameters?: PlanParameter[];
 }

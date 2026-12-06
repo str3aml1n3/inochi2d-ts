@@ -24,7 +24,7 @@ import { PLAN_SCHEMA_PATH, planProblems } from "../plan/validate.js";
 import { sha256Hex } from "../util/hash.js";
 import { readPngInfo } from "../util/png.js";
 
-export const FACTORY_VERSION = "0.2.0";
+export const FACTORY_VERSION = "0.3.0";
 
 export type StageName =
   | "read-ir"
@@ -44,14 +44,11 @@ export interface StageRecord {
 }
 
 /**
- * Fields the pinned SDK writes but does not read back (docs/decisions/0006).
- * The round-trip check tolerates exactly these differences and nothing else.
+ * Fields the SDK writes but does not read back. With the local patches at the
+ * current pin (docs/decisions/0007) the round trip is lossless, so this is
+ * empty. It stays as the single place to allow-list a loss, with a reason.
  */
-export const KNOWN_ROUNDTRIP_LOSSES: RegExp[] = [
-  /^\.properties\.physicsPixelsPerMeter$/, // written as physicsPixelsPerMeter, read as pixelsPerMeter
-  /^\.properties\.physicsGravity$/, // written as physicsGravity, read as gravity
-  /^\.nodes(\.children\[\d+\])*\.guid$/, // written by GUID.toString, not parsed back by GUID(string)
-];
+export const KNOWN_ROUNDTRIP_LOSSES: RegExp[] = [];
 
 export interface BuildReport {
   factoryVersion: string;
@@ -165,7 +162,7 @@ export function canonicalDiff(a: Canonical, b: Canonical, path = ""): string[] {
 }
 
 /** Compares what the official runtime constructed against the plan. Returns mismatches. */
-function structureMismatches(plan: PuppetPlan, art: LoadedArtwork[], ins: Inspection): string[] {
+export function structureMismatches(plan: PuppetPlan, art: { width: number; height: number }[], ins: Inspection): string[] {
   const problems: string[] = [];
   if (ins.name !== plan.puppet.name) problems.push(`puppet name ${JSON.stringify(ins.name)} != ${JSON.stringify(plan.puppet.name)}`);
   if (ins.textures.length !== art.length) problems.push(`${ins.textures.length} textures loaded, expected ${art.length}`);
@@ -199,6 +196,30 @@ function structureMismatches(plan: PuppetPlan, art: LoadedArtwork[], ins: Inspec
         problems.push(`${where}: mesh ${JSON.stringify(got.node.mesh)}`);
       if (!isDeepStrictEqual(got.node.textureSlots, p.textures)) problems.push(`${where}: texture slots ${JSON.stringify(got.node.textureSlots)}`);
     }
+  });
+
+  const params = plan.parameters ?? [];
+  if (ins.parameters.length !== params.length) problems.push(`${ins.parameters.length} parameters loaded, expected ${params.length}`);
+  params.forEach((p, i) => {
+    const got = ins.parameters[i];
+    if (!got) return;
+    const where = `parameter ${i} (${p.name})`;
+    if (got.name !== p.name) problems.push(`${where}: name ${JSON.stringify(got.name)}`);
+    if (got.isVec2 !== p.isVec2) problems.push(`${where}: isVec2 ${got.isVec2}`);
+    for (const key of ["min", "max", "defaults"] as const)
+      if (!got[key].every((v, a) => close(v, p[key][a]!))) problems.push(`${where}: ${key} ${got[key].join(",")}`);
+    if (!isDeepStrictEqual(got.axisPoints.map((ax) => ax.map((v) => Math.round(v * 1e6))), p.axisPoints.map((ax) => ax.map((v) => Math.round(v * 1e6)))))
+      problems.push(`${where}: axis points ${JSON.stringify(got.axisPoints)}`);
+    // Bindings whose node GUID does not resolve are dropped by Parameter.finalize,
+    // so a count or target mismatch means node references were lost.
+    if (got.bindings.length !== p.bindings.length) problems.push(`${where}: ${got.bindings.length} bindings loaded, expected ${p.bindings.length}`);
+    p.bindings.forEach((b, j) => {
+      const gb = got.bindings[j];
+      if (!gb) return;
+      const expectedNode = plan.nodes[b.node]?.name;
+      if (gb.node !== expectedNode || gb.property !== b.property)
+        problems.push(`${where}: binding ${j} targets ${gb.node}.${gb.property}, expected ${expectedNode}.${b.property}`);
+    });
   });
   return problems;
 }

@@ -1,0 +1,15 @@
+diff --git a/source/inochi2d/core/mesh.d b/source/inochi2d/core/mesh.d
+index 6f1f10a..5b118e2 100644
+--- a/source/inochi2d/core/mesh.d
++++ b/source/inochi2d/core/mesh.d
+@@ -377,8 +377,8 @@ struct MeshData {
+     */
+     this(ref return scope inout(typeof(this)) rhs) pure nothrow @trusted {
+         this.vertices = cast(typeof(vertices))rhs.vertices.nu_dup();
+-        this.uvs = cast(typeof(uvs))rhs.vertices.nu_dup();
+-        this.indices = cast(typeof(indices))rhs.vertices.nu_dup();
++        this.uvs = cast(typeof(uvs))rhs.uvs.nu_dup();
++        this.indices = cast(typeof(indices))rhs.indices.nu_dup();
+     }
+ 
+     /**

@@ -57,3 +57,30 @@ describe("puppet plan validation", () => {
     });
   }
 });
+
+describe("plan parameters (schema 0.2.0)", () => {
+  const withParam = (param: object) => ({ ...plan(), parameters: [param] });
+  const base = { name: "P", isVec2: false, min: [-1, 0], max: [1, 0], defaults: [0, 0], axisPoints: [[0, 1], [0, 1]] };
+
+  it("accepts a 1D value binding with unset keypoints", () => {
+    expect(planProblems(withParam({ ...base, bindings: [{ node: 1, property: "transform.t.y", values: [[1, null], [null, null]] }] }))).toEqual([]);
+  });
+
+  it("rejects axis points that do not rise from 0 to 1, and a 1D Y axis other than [0, 1]", () => {
+    expect(planProblems(withParam({ ...base, axisPoints: [[0, 0.7, 0.5, 1], [0, 0.5, 1]], bindings: [] }))).toEqual([
+      "/parameters/0/axisPoints/0 must rise strictly from 0 to 1",
+      "/parameters/0/axisPoints/1 must be [0, 1] for a 1D parameter",
+    ]);
+  });
+
+  it("rejects defaults outside min..max and bindings that set nothing", () => {
+    expect(planProblems(withParam({ ...base, defaults: [2, 0], bindings: [{ node: 1, property: "zSort", values: [[null, null], [null, null]] }] }))).toEqual([
+      "/parameters/0/defaults must lie within min..max on axis 0",
+      "/parameters/0/bindings/0/values sets no keypoint",
+    ]);
+  });
+
+  it("rejects unknown properties at the schema level", () => {
+    expect(planProblems(withParam({ ...base, bindings: [{ node: 1, property: "transform.q", values: [[0, 0], [0, 0]] }] }))[0]).toMatch(/property/);
+  });
+});

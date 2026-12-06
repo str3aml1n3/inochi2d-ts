@@ -61,6 +61,25 @@ At upstream `main` (08aa172) the full SDK does not compile: `param/utils.d`
 imports `inochi2d.core.vector2d`, deleted in 1cc79cf. 9cd0be6 is the newest
 commit that builds, and it needs LDC 1.43 (see [native-build.md](native-build.md)).
 
+### Parameters: why the pin is now 38977d2 ([ADR-0007](../decisions/0007-repin-for-parameters.md))
+
+The table above describes 9cd0be6, where binding classes are commented out
+(since f5ef389, 2026-07-05) and parameters cannot round-trip. The factory now
+pins 38977d2 (2026-06-23), the last commit with a complete system. Its payload
+adds, per parameter:
+
+```
+param: [{guid, name, is_vec2, min[2], max[2], defaults[2], axis_points[[...],[...]], merge_mode: u32,
+         bindings: [{node: guid, param_name, values[x][y], isSet[x][y]: bool, interpolate_mode: u32}]}]
+```
+
+`param_name` is a `Node.setProperty` key (`transform.t.x`, `zSort`, Part
+`opacity`, ...) or `deform`, whose values are per-vertex `[x, y]` offsets.
+Construction API at that commit: `new Parameter(name, isVec2)`,
+`Parameter.createBinding(node, name)`, `ParameterBinding.clear()`,
+`ValueParameterBinding.setValue`, `DeformationParameterBinding.update`,
+`Parameter.addBinding`. Loading needs no IOSink: `Puppet.fromStream(stream)`.
+
 ## 3. How Inochi Creator constructs puppets
 
 Creator is built on **Inochi2D 0.8.7** (`dub.sdl`: `inochi2d ~>0.8.7`), so it

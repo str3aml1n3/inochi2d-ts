@@ -1,5 +1,7 @@
 # 0006. Defects in the pinned SDK, the local patches, and what "loads" means
 
+> Note (2026-12-06): superseded for the pin, the patch list and the round-trip loss list by 0007, which re-pins to 38977d2 and makes the round trip lossless.
+
 Status: Accepted (2026-12-06). Supersedes 0003.
 
 ## Defects found (Inochi2D/inochi2d@9cd0be6)

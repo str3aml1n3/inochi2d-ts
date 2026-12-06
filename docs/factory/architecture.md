@@ -14,11 +14,12 @@ fields, and no step needs a graphical editor.
 character.json (IR 0.1.0) + layer PNGs
         │  read-ir, validate-ir, load-artwork            [TypeScript]
         ▼
-<id>.plan.json (puppet plan 0.1.0) + <id>.textures/*.png
+<id>.plan.json (puppet plan 0.2.0) + <id>.textures/*.png
         │  build-plan                                     [TypeScript, pure function]
         ▼
-inochi-bridge-patched build                               [D, official SDK @9cd0be6]
+inochi-bridge-patched build                               [D, official SDK @38977d2]
   Puppet / Node / Part / MeshData / Texture  (official classes)
+  Parameter / Value- & DeformationParameterBinding
   Puppet.serialize                           (official payload serializer)
   + TEX_SECT {encoding, data}                (matches Puppet.loadTextures)
   writeINP(…, inp2)                          (official INP2 writer)
@@ -36,13 +37,13 @@ inochi-bridge-patched build                               [D, official SDK @9cd0
 | Path | Language | Role |
 |---|---|---|
 | `factory/schemas/character-ir/0.1.0` | JSON Schema | Character description: canvas, layered artwork with roles and sha256 |
-| `factory/schemas/puppet-plan/0.1.0` | JSON Schema | Which SDK objects to construct: nodes, parts, meshes, textures, transforms |
+| `factory/schemas/puppet-plan/0.2.0` | JSON Schema | Which SDK objects to construct: nodes, parts, meshes, textures, transforms, parameters and bindings |
 | `factory/src/ir`, `src/plan` | TS | IR validation, IR → plan (current rig: one textured quad per layer) |
 | `factory/src/pipeline/compile.ts` | TS | Stage runner, reports, diagnostics |
 | `factory/src/native/bridge.ts` | TS | Runs the native bridge |
 | `factory/src/inp2` | TS | Strict INP2 **decoder** and canonical view (verification, future browser reader). No encoder. |
-| `factory/native` | D | `inochi-bridge`: `build`, `inspect`, `dump`, `golden` on the pinned official SDK |
-| `factory/native/patches` | diff | 3 bug fixes applied to the local SDK build (ADR-0006) |
+| `factory/native` | D | `inochi-bridge`: `build`, `inspect`, `pose`, `dump`, `golden` on the pinned official SDK |
+| `factory/native/patches` | diff | 10 bug-fix patches applied to the local SDK build (ADR-0007) |
 | `lib/` | TS | Original 2023 three.js INP1 loader, unchanged |
 
 ## Independence of concerns (requirement 6)
@@ -51,8 +52,9 @@ inochi-bridge-patched build                               [D, official SDK @9cd0
   edits pixels. Any image-generation provider only needs to produce PNGs and an IR.
 - **Geometry**: produced in `plan/from-ir.ts` (quads for now). Future mesh
   generation replaces that function and leaves the format alone.
-- **Rigging**: future plan versions add deformers, parameters and physics as
-  SDK objects to construct.
+- **Rigging**: the plan carries parameters with value and deformation
+  bindings (0.2.0), built with the SDK's own classes. Nothing generates them
+  from the IR yet; deformers and physics come in later plan versions.
 - **Serialization**: entirely in the SDK, plus TEX_SECT in `compiler.d`.
 
 ## Determinism

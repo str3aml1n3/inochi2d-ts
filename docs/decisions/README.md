@@ -9,5 +9,6 @@ A decision is changed by adding a new record that supersedes the old one, not by
 | [0002](0002-step-one-scope.md) | Step one scope and repository layout | Superseded by 0005 |
 | [0003](0003-official-inp2-reader-defects.md) | How runtime loading is tested while the official INP2 reader has defects | Superseded by 0006 |
 | [0004](0004-spec-vs-implementation-divergences.md) | Follow the official implementation where it disagrees with the INP2 docs | Accepted |
-| [0005](0005-reuse-official-sdk-headless.md) | Build puppets headlessly with the official SDK; no custom INP2 serializer | Accepted |
-| [0006](0006-pinned-sdk-defects-and-patches.md) | Defects in the pinned SDK, the local patches, and what "loads" means | Accepted |
+| [0005](0005-reuse-official-sdk-headless.md) | Build puppets headlessly with the official SDK; no custom INP2 serializer | Accepted; pin superseded by 0007 |
+| [0006](0006-pinned-sdk-defects-and-patches.md) | Defects in the pinned SDK, the local patches, and what "loads" means | Accepted; pin, patches and loss list superseded by 0007 |
+| [0007](0007-repin-for-parameters.md) | Re-pin to the last complete parameter system and patch it locally | Accepted |

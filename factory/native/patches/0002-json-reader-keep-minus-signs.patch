@@ -1,0 +1,13 @@
+diff --git a/modules/inp/source/inp/format/json/reader.d b/modules/inp/source/inp/format/json/reader.d
+index daec3df..4ee1c2d 100644
+--- a/modules/inp/source/inp/format/json/reader.d
++++ b/modules/inp/source/inp/format/json/reader.d
+@@ -138,7 +138,7 @@ bool isJsonSymbol(char c) {
+     return isAlphaNumeric(c) || 
+         c == '"' || c == ':' || c == ',' || 
+         c == '{' || c == '}' ||
+-        c == '[' || c == ']' || c == '.';
++        c == '[' || c == ']' || c == '.' || c == '-';
+ }
+ 
+ void skipWhitespace(StreamReader reader) {

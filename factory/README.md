@@ -7,7 +7,9 @@ A code-only pipeline that turns a character specification into a native
 character IR (layered PNG artwork) becomes a puppet plan. The **official
 Inochi2D SDK** then constructs the puppet, serializes it and writes it as INP2.
 The official runtime loads it back, and the pipeline checks the result. The
-rig is still one textured quad per layer: no deformation, parameters or physics yet.
+generated rig is still one textured quad per layer. Plans can already carry
+parameters with value and deformation bindings (plan 0.2.0, ADR-0007); they
+save, load and move the puppet, but nothing generates them from the IR yet.
 
 Docs: [architecture](../docs/factory/architecture.md) ·
 [INP2 investigation](../docs/factory/inp2-investigation.md) ·
@@ -21,7 +23,7 @@ Docs: [architecture](../docs/factory/architecture.md) ·
 | | |
 |---|---|
 | Format | INP2 only (`TRNSRTS2`). INP1 input is refused by the TS decoder |
-| SDK | Inochi2D/inochi2d@`9cd0be6` (0.9 dev; newest commit whose full SDK compiles) + 3 bug-fix patches |
+| SDK | Inochi2D/inochi2d@`38977d2` (0.9 dev; last commit with a complete parameter system) + 10 local bug-fix patches |
 | Compiler | LDC 1.43.0 (sha256-pinned), all D dependencies pinned by commit |
 
 ## Use

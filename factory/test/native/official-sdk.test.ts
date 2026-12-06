@@ -2,8 +2,9 @@
  * Tests that run the official Inochi2D SDK (pinned commit) through the native
  * bridge: npm run native:build. They FAIL, never skip, when it is missing.
  *
- * Outcomes involving upstream defects are asserted exactly (ADR-0006). When a
- * pin bump picks up upstream fixes, those assertions fail and must be revisited.
+ * Outcomes involving upstream defects are asserted exactly (ADR-0006, ADR-0007).
+ * When a pin bump picks up upstream fixes, those assertions fail and must be
+ * revisited.
  */
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -30,10 +31,19 @@ describe("native bridge", () => {
     bridge();
   });
 
-  it("official writer reproduces the committed golden streams byte for byte", () => {
+  it("patched official writer reproduces the committed golden streams byte for byte", () => {
+    const out = tmp();
+    expect(spawnSync(bridge().patched, ["golden", out]).status).toBe(0);
+    for (const f of readdirSync(GOLDEN_DIR)) expect(readFileSync(join(out, f)).equals(readFileSync(join(GOLDEN_DIR, f))), f).toBe(true);
+  });
+
+  it("pinned writer matches too, except that it writes true as false (defect 9, ADR-0007)", () => {
     const out = tmp();
     expect(spawnSync(bridge().pristine, ["golden", out]).status).toBe(0);
-    for (const f of readdirSync(GOLDEN_DIR)) expect(readFileSync(join(out, f)).equals(readFileSync(join(GOLDEN_DIR, f)))).toBe(true);
+    for (const f of readdirSync(GOLDEN_DIR))
+      expect(readFileSync(join(out, f)).equals(readFileSync(join(GOLDEN_DIR, f))), f).toBe(f !== "bool.inp2");
+    const r = bridgeDump(bridge().patched, join(out, "bool.inp2"));
+    expect(r.ok && r.root).toEqual({ $object: [["t", false], ["f", false]] });
   });
 });
 
@@ -60,7 +70,7 @@ describe("official INP2 reader on official-writer streams", () => {
 describe("official runtime loads official sample models", () => {
   for (const sample of ["empty08.inx", "ada-static.inx"]) {
     it(sample, () => {
-      const r = bridgeInspect(bridge().patched, join(dirname(bridge().patched), "../src/inochi2d/examples", sample));
+      const r = bridgeInspect(bridge().patched, join(dirname(bridge().patched), "../src/inochi2d-samples/examples", sample));
       expect(r.ok).toBe(true);
       if (r.ok) expect(r.inspection.root.children.length).toBeGreaterThan(0);
     });
@@ -92,24 +102,17 @@ describe("headless compiler: minimal character", () => {
     ]);
   });
 
-  it("round trip loses exactly the documented fields and nothing else", () => {
+  it("round trip is lossless: the runtime re-serializes exactly what was written", () => {
     const r = compileCharacter(IR, { outDir: tmp(), bridge: bridge() });
-    const losses = (r.report.stages.find((s) => s.stage === "runtime-load")?.detail as { knownRoundTripLosses: string[] }).knownRoundTripLosses;
-    expect(losses).toEqual([
-      ".properties.physicsPixelsPerMeter",
-      ".properties.physicsGravity",
-      ".nodes.guid",
-      ".nodes.children[0].guid",
-      ".nodes.children[0].children[0].guid",
-      ".nodes.children[0].children[1].guid",
-    ]);
-    expect(KNOWN_ROUNDTRIP_LOSSES.length).toBe(3);
+    const detail = r.report.stages.find((s) => s.stage === "runtime-load")?.detail as { knownRoundTripLosses: string[] };
+    expect(detail.knownRoundTripLosses).toEqual([]);
+    expect(KNOWN_ROUNDTRIP_LOSSES).toEqual([]);
   });
 
-  it("unmodified pinned SDK loads the file without an error but with no nodes or textures (ADR-0006)", () => {
+  it("unmodified pinned SDK crashes loading the file (ADR-0007)", () => {
     const r = compileCharacter(IR, { outDir: tmp(), bridge: bridge() });
     expect(r.needsPatchedSdk).toBe(true);
-    expect(r.report.stages.at(-1)).toEqual({ stage: "upstream-check", status: "known-upstream-defects", detail: { loaded: true, nodes: 0, textures: 0 } });
+    expect(r.report.stages.at(-1)).toEqual({ stage: "upstream-check", status: "known-upstream-defects", detail: { loaded: false, error: "killed by SIGSEGV" } });
   });
 
   it("is reproducible: two runs in different directories give identical outputs", () => {
@@ -123,7 +126,7 @@ describe("headless compiler: minimal character", () => {
 });
 
 describe("native bridge refuses bad plans", () => {
-  const plan = (nodes: unknown[]) => ({ planVersion: "0.1.0", puppet: { name: "x" }, textures: [], nodes });
+  const plan = (nodes: unknown[]) => ({ planVersion: "0.2.0", puppet: { name: "x" }, textures: [], nodes });
   const cases: [string, unknown, RegExp][] = [
     ["unsupported plan version", { ...plan([]), planVersion: "9" }, /unsupported planVersion/],
     ["unsupported node type", plan([{ type: "Bone", name: "b" }]), /unsupported node type/],

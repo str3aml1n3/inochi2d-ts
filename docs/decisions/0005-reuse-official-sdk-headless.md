@@ -1,5 +1,7 @@
 # 0005. Build puppets headlessly with the official SDK; no custom INP2 serializer
 
+> Note (2026-12-06): the pin moved to 38977d2 so parameters work. See 0007.
+
 Status: Accepted (2026-12-06). Supersedes the pin in 0001 and the custom writer in 0002.
 
 ## Context

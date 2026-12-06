@@ -22,7 +22,8 @@ No network access to code.dlang.org is needed. Sources come from GitHub
 
 | Package | Commit | Version |
 |---|---|---|
-| Inochi2D/inochi2d | `9cd0be6c5c52` | v0.9.0 dev, 2026-10-03 |
+| Inochi2D/inochi2d | `38977d213749` | v0.9.0 dev, 2026-06-23 (last complete parameter system, ADR-0007) |
+| Inochi2D/inochi2d (samples) | `9cd0be6c5c52` | only `examples/*.inx` for the load tests |
 | nulib | `9fdbb91f6cd8` | 0.4.9 |
 | numem | `4d01f80662ae` | 1.6.15 |
 | nurt | `ccff7f16c7d7` | 0.2.3 |

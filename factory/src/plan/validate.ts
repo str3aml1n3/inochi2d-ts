@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { Ajv2020 } from "ajv/dist/2020.js";
-import { PLAN_VERSION, type PuppetPlan } from "./types.js";
+import { NODE_PROPERTIES, PART_PROPERTIES, PLAN_VERSION, type PuppetPlan } from "./types.js";
 
 export const PLAN_SCHEMA_PATH = new URL(`../../schemas/puppet-plan/${PLAN_VERSION}.schema.json`, import.meta.url);
 
@@ -20,6 +20,61 @@ export function planProblems(plan: unknown): string[] {
     if (indices.length % 3) problems.push(`/nodes/${i}/mesh indices must be whole triangles`);
     if (indices.some((x) => x >= vertices.length / 2)) problems.push(`/nodes/${i}/mesh has an index out of range`);
     if (n.textures.some((t) => t >= p.textures.length)) problems.push(`/nodes/${i}/textures references a missing texture`);
+  });
+  const names = new Set<string>();
+  (p.parameters ?? []).forEach((param, i) => {
+    const at = `/parameters/${i}`;
+    if (names.has(param.name)) problems.push(`${at}/name duplicates another parameter`);
+    names.add(param.name);
+    const axes = param.isVec2 ? [0, 1] : [0];
+    param.axisPoints.forEach((points, a) => {
+      const rising = points.every((v, k) => k === 0 || v > points[k - 1]!);
+      if (points[0] !== 0 || points[points.length - 1] !== 1 || !rising)
+        problems.push(`${at}/axisPoints/${a} must rise strictly from 0 to 1`);
+    });
+    if (!param.isVec2 && (param.axisPoints[1].length !== 2))
+      problems.push(`${at}/axisPoints/1 must be [0, 1] for a 1D parameter`);
+    for (const a of axes) {
+      if (!(param.min[a]! < param.max[a]!)) problems.push(`${at} min must be below max on axis ${a}`);
+      if (param.defaults[a]! < param.min[a]! || param.defaults[a]! > param.max[a]!)
+        problems.push(`${at}/defaults must lie within min..max on axis ${a}`);
+    }
+    const xCount = param.axisPoints[0].length;
+    const yCount = param.axisPoints[1].length;
+    const seen = new Set<string>();
+    param.bindings.forEach((b, j) => {
+      const bat = `${at}/bindings/${j}`;
+      const node = p.nodes[b.node];
+      if (!node) {
+        problems.push(`${bat}/node references a missing node`);
+        return;
+      }
+      const key = `${b.node}:${b.property}`;
+      if (seen.has(key)) problems.push(`${bat} duplicates a binding on the same node and property`);
+      seen.add(key);
+      const isDeform = b.property === "deform";
+      const partOnly = isDeform || (PART_PROPERTIES as readonly string[]).includes(b.property);
+      if (partOnly && node.type !== "Part") problems.push(`${bat}/property ${b.property} needs a Part`);
+      else if (!partOnly && !(NODE_PROPERTIES as readonly string[]).includes(b.property))
+        problems.push(`${bat}/property ${b.property} is not bindable`);
+      if (b.values.length !== xCount || b.values.some((col) => col.length !== yCount)) {
+        problems.push(`${bat}/values must be a ${xCount}x${yCount} grid (X by Y axis points)`);
+        return;
+      }
+      let set = 0;
+      b.values.forEach((col, x) =>
+        col.forEach((v, y) => {
+          if (v === null) return;
+          set++;
+          const vat = `${bat}/values/${x}/${y}`;
+          if (isDeform) {
+            const vertexCount = node.type === "Part" ? node.mesh.vertices.length : 0;
+            if (!Array.isArray(v) || v.length !== vertexCount) problems.push(`${vat} needs one x,y offset per mesh vertex`);
+          } else if (typeof v !== "number") problems.push(`${vat} must be a number`);
+        }),
+      );
+      if (set === 0) problems.push(`${bat}/values sets no keypoint`);
+    });
   });
   return problems;
 }

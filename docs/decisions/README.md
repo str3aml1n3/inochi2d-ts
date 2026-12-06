@@ -17,3 +17,4 @@ A decision is changed by adding a new record that supersedes the old one, not by
 | [0010](0010-mesh-deformers.md) | Deformer nodes: MeshDeformer in the plan, patch 0012 | Accepted |
 | [0011](0011-animations.md) | Animations: plan 0.4.0, patch 0013, playback in the runtime, generated Idle | Accepted |
 | [0012](0012-masks-and-draw-order.md) | Masks, draw order and the draw-check stage | Accepted |
+| [0013](0013-lattice-deformer-not-used.md) | LatticeDeformer is not used at the pin; MeshDeformer is the deformer | Accepted |

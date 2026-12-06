@@ -76,7 +76,7 @@ regression corpus of real characters.
 | Animations do not load at the pin | SDK defect (found by reading `puppet.d`) | `onDeserialize` tests `"animation" in object` but the writer uses `"animations"`, so saved animations are dropped silently. Needs a patch; covered by milestone A1. |
 | Animations have no names | Format limit | `Animation` serializes no `name` at 38977d2 (the field comment says "named animations"). Names must live elsewhere (puppet properties or a sidecar) or be lost. Decided in A1. |
 | Bones unusable | SDK limit | `Bone` is abstract and its targets/weights are not serialized. Body rigs must use deformers + parameters (the standard Inochi2D/Live2D approach), not bones. |
-| LatticeDeformer serde | Possible defect | Reader expects `size` in addition to `subdivisions`. Test before use. |
+| LatticeDeformer | Unfinished at the pin | No weights, no child deformation, size not saved (ADR-0013). MeshDeformer is used instead. |
 | WASM build | Toolchain | LDC 1.43 + nurt + wasm exception model fails. The viewer starts with a native-runtime-backed path (B1/B2), WASM later (B5). |
 | Hand-built TEX_SECT | Undocumented | No official texture serializer at the pin; verified by our decoder and runtime load. |
 | Coordinates | Inferred from source | y-down, canvas centre origin, zsort order: confirmed only when the renderer exists (B3). |
@@ -134,7 +134,7 @@ draw list shows mask commands. Needed for iris-inside-eye-white. Tests:
 round trip, DrawList contains define-mask/masked-draw for the masked part.
 Done when a masked part loads and its draw commands are correct.
 
-**A3. LatticeDeformer evaluation** — round trip and warp tests like A-0010;
+**A3. LatticeDeformer evaluation** *(done, ADR-0013: a stub at the pin, so MeshDeformer is used)* — round trip and warp tests like A-0010;
 patch if lossy; ADR decides MeshDeformer vs Lattice for body/face warps.
 
 **A4. Bridge server mode** — `inochi-bridge serve` reads JSON commands on

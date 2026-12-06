@@ -170,7 +170,7 @@ describe("parameters: bad plans", () => {
     bad.parameters![0]!.bindings[1]!.values[0]![0] = [1, 1];
     bad.parameters![1]!.bindings.push({ node: 0, property: "deform", values: [[null, null], [[0, 0], null]] });
     expect(planProblems(bad)).toEqual(
-      expect.arrayContaining(["/parameters/0/bindings/1/values/0/0 needs one x,y offset per mesh vertex", "/parameters/1/bindings/1/property deform needs a Part"]),
+      expect.arrayContaining(["/parameters/0/bindings/1/values/0/0 needs one x,y offset per mesh vertex", "/parameters/1/bindings/1/property deform needs a Part or MeshDeformer"]),
     );
   });
 

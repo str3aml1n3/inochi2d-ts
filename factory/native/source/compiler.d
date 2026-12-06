@@ -38,7 +38,7 @@ import std.array;
 import inp.format;
 import inp.format.json.reader : readJson;
 import nulib.io.stream.memstream;
-import numem.core.memory : nu_malloca;
+import numem.core.memory : nu_malloca, nu_mallocT;
 import numem;
 import nulib.string : nstring;
 
@@ -161,8 +161,8 @@ Parameter buildParameter(ref DataNode p, Node[] nodes, string where) {
             string prop = req(b, "property", bw).text.idup;
             bool isDeform = prop == "deform";
             if (isDeform) {
-                if (!cast(IDeformable) target)
-                    throw new Exception(bw ~ ": deform needs a deformable node");
+                if (!cast(Part) target && !cast(MeshDeformer) target)
+                    throw new Exception(bw ~ ": deform needs a Part or MeshDeformer");
             } else if (!target.hasProperty(prop)) {
                 throw new Exception(bw ~ ": node has no property " ~ prop);
             }
@@ -274,6 +274,20 @@ public int cmdBuild(string planPath, string outPath) {
                     part.localZSort = inum(n["zsort"]);
                 node = part;
                 break;
+            case "MeshDeformer":
+                ref DataNode dm = req(n, "mesh", where);
+                MeshData dmd = MeshData(readVec2s(req(dm, "vertices", where ~ ".mesh"), where ~ ".mesh.vertices"),
+                    readVec2s(req(dm, "vertices", where ~ ".mesh"), where ~ ".mesh.vertices"),
+                    readIndices(req(dm, "indices", where ~ ".mesh"), where ~ ".mesh.indices"));
+                foreach (idx; dmd.indices)
+                    if (idx >= dmd.vertices.length)
+                        throw new Exception(where ~ format(": index %d out of range", idx));
+                // Its constructor is not @nogc, so nogc_new refuses it; allocate
+                // the way the SDK's own node registry does.
+                auto deformer = new(nu_mallocT!MeshDeformer()) MeshDeformer(parent);
+                deformer.mesh = Mesh.fromMeshData(dmd);
+                node = deformer;
+                break;
             case "SimplePhysics":
                 // Parameter is linked after parameters are built (below).
                 auto phys = nogc_new!SimplePhysics(parent);
@@ -367,6 +381,10 @@ void describeNode(ref Appender!string o, Node node, uint depth) {
         o ~= format(`,"gravity":%.9g,"length":%.9g,"frequency":%.9g,"angleDamping":%.9g,"lengthDamping":%.9g,"outputScale":[%.9g,%.9g],"localOnly":%s}`,
             phys.gravity, phys.length, phys.frequency, phys.angleDamping, phys.lengthDamping,
             phys.outputScale.x, phys.outputScale.y, phys.localOnly ? "true" : "false");
+    }
+    if (auto deformer = cast(MeshDeformer) node) {
+        MeshData dmd = MeshData(deformer.mesh);
+        o ~= format(`,"mesh":{"vertices":%d,"triangles":%d}`, dmd.vertices.length, dmd.indices.length / 3);
     }
     if (auto part = cast(Part) node) {
         MeshData md = MeshData(part.mesh);

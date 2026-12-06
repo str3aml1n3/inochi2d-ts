@@ -45,7 +45,7 @@ inochi-bridge-patched build                               [D, official SDK @3897
 | `factory/src/native/bridge.ts` | TS | Runs the native bridge |
 | `factory/src/inp2` | TS | Strict INP2 **decoder** and canonical view (verification, future browser reader). No encoder. |
 | `factory/native` | D | `inochi-bridge`: `build`, `inspect`, `pose`, `simulate`, `dump`, `golden` on the pinned official SDK |
-| `factory/native/patches` | diff | 11 SDK bug-fix patches (ADR-0007, 0009) and dependency patches in `deps/` (ADR-0008) |
+| `factory/native/patches` | diff | 12 SDK bug-fix patches (ADR-0007, 0009, 0010) and dependency patches in `deps/` (ADR-0008) |
 | `lib/` | TS | Original 2023 three.js INP1 loader, unchanged |
 
 ## Independence of concerns (requirement 6)

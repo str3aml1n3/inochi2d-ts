@@ -13,6 +13,13 @@ export function planProblems(plan: unknown): string[] {
   const problems: string[] = [];
   p.nodes.forEach((n, i) => {
     if (n.parent !== undefined && n.parent >= i) problems.push(`/nodes/${i}/parent must reference an earlier node`);
+    if (n.type === "MeshDeformer") {
+      const { vertices, indices } = n.mesh;
+      if (vertices.length % 2) problems.push(`/nodes/${i}/mesh vertices must be x,y pairs`);
+      if (indices.length % 3) problems.push(`/nodes/${i}/mesh indices must be whole triangles`);
+      if (indices.some((x) => x >= vertices.length / 2)) problems.push(`/nodes/${i}/mesh has an index out of range`);
+      return;
+    }
     if (n.type !== "Part") return;
     const { vertices, uvs, indices } = n.mesh;
     if (vertices.length % 2 || uvs.length % 2) problems.push(`/nodes/${i}/mesh vertices and uvs must be x,y pairs`);
@@ -60,9 +67,10 @@ export function planProblems(plan: unknown): string[] {
       if (seen.has(key)) problems.push(`${bat} duplicates a binding on the same node and property`);
       seen.add(key);
       const isDeform = b.property === "deform";
-      const partOnly = isDeform || (PART_PROPERTIES as readonly string[]).includes(b.property);
-      if (partOnly && node.type !== "Part") problems.push(`${bat}/property ${b.property} needs a Part`);
-      else if (!partOnly && !(NODE_PROPERTIES as readonly string[]).includes(b.property))
+      const partOnly = (PART_PROPERTIES as readonly string[]).includes(b.property);
+      if (isDeform && node.type !== "Part" && node.type !== "MeshDeformer") problems.push(`${bat}/property deform needs a Part or MeshDeformer`);
+      else if (partOnly && node.type !== "Part") problems.push(`${bat}/property ${b.property} needs a Part`);
+      else if (!isDeform && !partOnly && !(NODE_PROPERTIES as readonly string[]).includes(b.property))
         problems.push(`${bat}/property ${b.property} is not bindable`);
       if (b.values.length !== xCount || b.values.some((col) => col.length !== yCount)) {
         problems.push(`${bat}/values must be a ${xCount}x${yCount} grid (X by Y axis points)`);
@@ -75,7 +83,7 @@ export function planProblems(plan: unknown): string[] {
           set++;
           const vat = `${bat}/values/${x}/${y}`;
           if (isDeform) {
-            const vertexCount = node.type === "Part" ? node.mesh.vertices.length : 0;
+            const vertexCount = node.type === "Part" || node.type === "MeshDeformer" ? node.mesh.vertices.length : 0;
             if (!Array.isArray(v) || v.length !== vertexCount) problems.push(`${vat} needs one x,y offset per mesh vertex`);
           } else if (typeof v !== "number") problems.push(`${vat} must be a number`);
         }),

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/str3aml1n3/inochi2d-ts/factory/schemas/puppet-plan/0.3.0.schema.json",
   "title": "Inochi Factory puppet build plan",
-  "description": "Version 0.3.0 of the build plan handed to the native bridge (factory/native). It lists the official SDK objects to construct; it contains no serialization details. Coordinates are puppet pixels with the canvas centre at the origin, y pointing down. Node order matters: a node's parent must come earlier. 0.2.0 added parameters and their bindings; 0.3.0 adds SimplePhysics driver nodes.",
+  "description": "Version 0.3.0 of the build plan handed to the native bridge (factory/native). It lists the official SDK objects to construct; it contains no serialization details. Coordinates are puppet pixels with the canvas centre at the origin, y pointing down. Node order matters: a node's parent must come earlier. 0.2.0 added parameters and their bindings; 0.3.0 adds SimplePhysics driver nodes and MeshDeformer nodes.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -227,6 +227,55 @@
                 "type": "boolean"
               }
             }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "The SDK's MeshDeformer: a control mesh that warps every Part and deformer beneath it. Bind deform to it to move its control points.",
+            "required": [
+              "type",
+              "name",
+              "mesh"
+            ],
+            "properties": {
+              "type": {
+                "const": "MeshDeformer"
+              },
+              "name": {
+                "$ref": "#/$defs/name"
+              },
+              "parent": {
+                "$ref": "#/$defs/parent"
+              },
+              "translation": {
+                "$ref": "#/$defs/vec2"
+              },
+              "mesh": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "vertices",
+                  "indices"
+                ],
+                "properties": {
+                  "vertices": {
+                    "type": "array",
+                    "minItems": 6,
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "indices": {
+                    "type": "array",
+                    "minItems": 3,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
           }
         ]
       }
@@ -346,7 +395,7 @@
             "emissionStrength",
             "deform"
           ],
-          "description": "A property the SDK's Node/Part setProperty accepts (Part-only: opacity, tint.*, screenTint.*, emissionStrength), or deform for per-vertex mesh offsets on a Part."
+          "description": "A property the SDK's Node/Part setProperty accepts (Part-only: opacity, tint.*, screenTint.*, emissionStrength), or deform for per-vertex offsets on a Part or MeshDeformer."
         },
         "values": {
           "description": "Keypoint grid, values[x][y] for the parameter's axis points. null leaves a keypoint unset; the SDK interpolates it. A deform value is a flat x,y offset list with one pair per mesh vertex.",

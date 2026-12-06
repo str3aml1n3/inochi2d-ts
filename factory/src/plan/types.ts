@@ -38,7 +38,13 @@ export interface PlanPhysics extends PlanNodeBase {
   localOnly: boolean;
 }
 
-export type PlanNode = PlanGroupNode | PlanPart | PlanPhysics;
+/** The SDK's MeshDeformer: a control mesh that warps everything beneath it. */
+export interface PlanDeformer extends PlanNodeBase {
+  type: "MeshDeformer";
+  mesh: { vertices: number[]; indices: number[] };
+}
+
+export type PlanNode = PlanGroupNode | PlanPart | PlanPhysics | PlanDeformer;
 
 /** Properties the SDK's Node.setProperty accepts on any node. */
 export const NODE_PROPERTIES = [

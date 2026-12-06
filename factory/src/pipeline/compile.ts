@@ -24,7 +24,10 @@ import { PLAN_SCHEMA_PATH, planProblems } from "../plan/validate.js";
 import { sha256Hex } from "../util/hash.js";
 import { readPngInfo } from "../util/png.js";
 
-export const FACTORY_VERSION = "0.5.0";
+export const FACTORY_VERSION = "0.6.0";
+
+/** The SDK's serialized TypeId where it differs from the class name (meshdeformer.d: `@TypeId("MeshGroup")`). */
+const SERIALIZED_TYPE: Record<string, string> = { MeshDeformer: "MeshGroup" };
 
 export type StageName =
   | "read-ir"
@@ -186,7 +189,7 @@ export function structureMismatches(plan: PuppetPlan, art: { width: number; heig
     const got = flat[i];
     if (!got) return;
     const where = `node ${i} (${p.name})`;
-    if (got.node.type !== p.type) problems.push(`${where}: type ${got.node.type}`);
+    if (got.node.type !== (SERIALIZED_TYPE[p.type] ?? p.type)) problems.push(`${where}: type ${got.node.type}`);
     if (got.node.name !== p.name) problems.push(`${where}: name ${JSON.stringify(got.node.name)}`);
     const expectedParent = p.parent === undefined ? ins.root : flat[p.parent]?.node;
     if (got.parent !== expectedParent) problems.push(`${where}: wrong parent`);
@@ -210,6 +213,8 @@ export function structureMismatches(plan: PuppetPlan, art: { width: number; heig
         typeof a === "number" && typeof b === "number" ? close(a, b) : Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((v, k) => near(v, b[k])) : a === b;
       if (!ph || !Object.entries(expected).every(([k, v]) => near((ph as Record<string, unknown>)[k], v))) problems.push(`${where}: physics ${JSON.stringify(ph)}`);
     }
+    if (p.type === "MeshDeformer" && (got.node.mesh?.vertices !== p.mesh.vertices.length / 2 || got.node.mesh?.triangles !== p.mesh.indices.length / 3))
+      problems.push(`${where}: deformer mesh ${JSON.stringify(got.node.mesh)}`);
     if (p.type === "Part") {
       if (got.node.zsort !== p.zsort) problems.push(`${where}: zsort ${got.node.zsort}`);
       if (got.node.mesh?.vertices !== p.mesh.vertices.length / 2 || got.node.mesh?.triangles !== p.mesh.indices.length / 3)

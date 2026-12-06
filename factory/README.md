@@ -25,7 +25,7 @@ Docs: [architecture](../docs/factory/architecture.md) ·
 | | |
 |---|---|
 | Format | INP2 only (`TRNSRTS2`). INP1 input is refused by the TS decoder |
-| SDK | Inochi2D/inochi2d@`38977d2` (0.9 dev; last commit with a complete parameter system) + 11 local bug-fix patches (and 1 in nulib) |
+| SDK | Inochi2D/inochi2d@`38977d2` (0.9 dev; last commit with a complete parameter system) + 12 local bug-fix patches (and 1 in nulib) |
 | Compiler | LDC 1.43.0 (sha256-pinned), all D dependencies pinned by commit |
 
 ## Use

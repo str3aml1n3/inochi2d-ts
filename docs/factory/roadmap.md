@@ -137,7 +137,7 @@ Done when a masked part loads and its draw commands are correct.
 **A3. LatticeDeformer evaluation** *(done, ADR-0013: a stub at the pin, so MeshDeformer is used)* — round trip and warp tests like A-0010;
 patch if lossy; ADR decides MeshDeformer vs Lattice for body/face warps.
 
-**A4. Bridge server mode** — `inochi-bridge serve` reads JSON commands on
+**A4. Bridge server mode** *(done, ADR-0014; `frame` also returns the full DrawList, so B1 is done too)* — `inochi-bridge serve` reads JSON commands on
 stdin (load, set params, update, drawlist, play) and keeps the puppet
 resident. Files: `native/source/server.d`, `src/native/session.ts`. Tests:
 same results as one-shot commands; 1000 updates under a time budget.
@@ -145,7 +145,7 @@ Needed by the viewer and by fast QA.
 
 ### Phase B. Viewer and visual tests
 
-**B1. DrawList export** *(command list done in A2: `draw`; vertex/UV/texture export remains)* — bridge command returning the official DrawList for a
+**B1. DrawList export** *(done: `draw` in A2, full vertices/UVs/indices/texture slots in the A4 session `frame`; texture pixels come from TEX_SECT via the TS decoder)* — bridge command returning the official DrawList for a
 frame: vertices (pos+uv), indices, commands (texture, blend, mask state,
 ranges) and texture pixels. Tests: counts match parts; UVs within [0,1];
 command order = zsort order.

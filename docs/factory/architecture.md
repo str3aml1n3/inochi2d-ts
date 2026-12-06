@@ -44,7 +44,8 @@ inochi-bridge-patched build                               [D, official SDK @3897
 | `factory/schemas/puppet-plan/0.5.0` | JSON Schema | Which SDK objects to construct: nodes, parts, meshes, masks, textures, transforms, parameters, bindings, physics drivers, deformers and animations |
 | `factory/src/ir`, `src/plan`, `src/rig` | TS | IR validation, IR → plan with a generated rig (grid meshes, role groups, parameters) |
 | `factory/src/pipeline/compile.ts` | TS | Stage runner, reports, diagnostics |
-| `factory/src/native/bridge.ts` | TS | Runs the native bridge |
+| `factory/src/native/bridge.ts` | TS | Runs the native bridge (one-shot commands) |
+| `factory/src/native/session.ts` | TS | Client for `inochi-bridge serve`: resident puppet, per-frame official DrawList (ADR-0014) |
 | `factory/src/inp2` | TS | Strict INP2 **decoder** and canonical view (verification, future browser reader). No encoder. |
 | `factory/native` | D | `inochi-bridge`: `build`, `inspect`, `pose`, `simulate`, `dump`, `golden` on the pinned official SDK |
 | `factory/native/patches` | diff | 16 SDK bug-fix patches (ADR-0007, 0009-0012) and dependency patches in `deps/` (ADR-0008) |

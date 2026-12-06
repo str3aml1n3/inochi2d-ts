@@ -60,7 +60,7 @@ import oracle : dump, jsonString;
 
 private:
 
-ubyte[] numemCopy(const(ubyte)[] raw) {
+public ubyte[] numemCopy(const(ubyte)[] raw) {
     ubyte[] data = nu_malloca!ubyte(raw.length);
     data[] = raw[];
     return data;
@@ -76,21 +76,21 @@ DataNode readJsonFile(string path) {
     return res.get();
 }
 
-float num(ref DataNode n) {
+public float num(ref DataNode n) {
     return n.tryCoerce!float(float.nan);
 }
 
-int inum(ref DataNode n) {
+public int inum(ref DataNode n) {
     return cast(int) n.tryCoerce!long(0);
 }
 
-ref DataNode req(ref DataNode obj, string key, string where) {
+public ref DataNode req(ref DataNode obj, string key, string where) {
     if (!obj.isObject || key !in obj)
         throw new Exception(where ~ ": missing \"" ~ key ~ "\"");
     return obj[key];
 }
 
-bool has(ref DataNode obj, string key) {
+public bool has(ref DataNode obj, string key) {
     return obj.isObject && (key in obj) && !obj[key].isType(DataNodeType.undefined);
 }
 
@@ -618,7 +618,7 @@ void describeGeometry(ref Appender!string o, Node node, ref bool first) {
         describeGeometry(o, child, first);
 }
 
-Puppet loadPuppet(string path, out string error) {
+public Puppet loadPuppet(string path, out string error) {
     ubyte[] raw = cast(ubyte[]) std.file.read(path);
     ubyte[] data = numemCopy(raw);
     auto ms = new MemoryStream(data);
@@ -674,13 +674,13 @@ vec2 parseValue(string val) {
     return comma < 0 ? vec2(val.to!float, 0) : vec2(val[0 .. comma].to!float, val[comma + 1 .. $].to!float);
 }
 
-Parameter findParam(Puppet puppet, string name) {
+public Parameter findParam(Puppet puppet, string name) {
     foreach (p; puppet.parameters)
         if (p.name[] == name) return p;
     throw new Exception("no parameter named " ~ name);
 }
 
-void centroids(ref Appender!string o, Node node, ref bool first) {
+public void centroids(ref Appender!string o, Node node, ref bool first) {
     if (auto part = cast(Part) node) {
         if (!first) o ~= ",";
         first = false;
@@ -811,7 +811,7 @@ public int cmdAnimate(string path, string indexArg, string framesArg, string dtA
     return 0;
 }
 
-void collectParts(Node node, ref Part[] parts) {
+public void collectParts(Node node, ref Part[] parts) {
     if (auto part = cast(Part) node) parts ~= part;
     foreach (child; node.children) collectParts(child, parts);
 }

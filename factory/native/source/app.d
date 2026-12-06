@@ -7,12 +7,14 @@
         inspect <file.inp2>            load with official Puppet.fromStream, print summary
         dump <file.inp2>               canonical tree returned by the official INP reader
         golden <outdir>                write golden streams with the official writer
+        serve                          resident puppet, JSON-lines requests on stdin (server.d)
 */
 module app;
 
 import std.stdio;
 import compiler : cmdBuild, cmdInspect, cmdPose, cmdSimulate, cmdAnimate, cmdDraw;
 import oracle : cmdDump, cmdGolden;
+import server : cmdServe;
 
 int main(string[] args) {
     try {
@@ -28,6 +30,8 @@ int main(string[] args) {
             return cmdAnimate(args[2], args[3], args[4], args[5], args.length == 7);
         if (args.length >= 3 && args[1] == "draw")
             return cmdDraw(args[2], args[3 .. $]);
+        if (args.length == 2 && args[1] == "serve")
+            return cmdServe();
         if (args.length == 3 && args[1] == "dump")
             return cmdDump(args[2]);
         if (args.length == 3 && args[1] == "golden")
@@ -36,6 +40,6 @@ int main(string[] args) {
         stderr.writeln("error: ", e.msg);
         return 1;
     }
-    stderr.writeln("usage: inochi-bridge build <plan.json> <out.inp2> | inspect <file> | pose <file> [name=x,y ...] | simulate <file> <frames> <dt> [name=x,y ...] | animate <file> <index> <frames> <dt> [loop] | draw <file> [name=x,y ...] | dump <file> | golden <outdir>");
+    stderr.writeln("usage: inochi-bridge build <plan.json> <out.inp2> | inspect <file> | pose <file> [name=x,y ...] | simulate <file> <frames> <dt> [name=x,y ...] | animate <file> <index> <frames> <dt> [loop] | draw <file> [name=x,y ...] | serve | dump <file> | golden <outdir>");
     return 64;
 }

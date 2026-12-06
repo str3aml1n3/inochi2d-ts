@@ -45,6 +45,7 @@ inochi-bridge-patched build                               [D, official SDK @3897
 | `factory/src/ir`, `src/plan`, `src/rig` | TS | IR validation, IR → plan with a generated rig (grid meshes, role groups, parameters) |
 | `factory/src/pipeline/compile.ts` | TS | Stage runner, reports, diagnostics |
 | `factory/src/native/bridge.ts` | TS | Runs the native bridge (one-shot commands) |
+| `factory/src/viewer/server.ts`, `factory/viewer/` | TS/JS | Three.js viewer drawing the official DrawList; Playwright tests in `test/viewer` (ADR-0015) |
 | `factory/src/native/session.ts` | TS | Client for `inochi-bridge serve`: resident puppet, per-frame official DrawList (ADR-0014) |
 | `factory/src/inp2` | TS | Strict INP2 **decoder** and canonical view (verification, future browser reader). No encoder. |
 | `factory/native` | D | `inochi-bridge`: `build`, `inspect`, `pose`, `simulate`, `dump`, `golden` on the pinned official SDK |

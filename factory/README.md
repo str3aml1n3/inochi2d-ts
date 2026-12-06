@@ -40,9 +40,14 @@ npm ci
 npm test                  # unit tests, no native toolchain needed
 npm run native:build      # builds the official SDK bridge (Linux x86_64, ~15 s after downloads)
 npm run test:native       # serialization + loading tests on the official SDK
+npm run test:viewer       # Three.js viewer in headless Chromium (Playwright)
 
-npx tsx src/cli.ts compile test/fixtures/characters/minimal/character.json --out out
+npx tsx src/cli.ts compile test/fixtures/characters/chibi/character.json --out out
+npx tsx src/cli.ts view out/chibi.inp2     # viewer on http://127.0.0.1:<port>/
 ```
+
+The viewer draws what the official runtime computes for each frame (ADR-0015):
+parameter sliders, animation playback and physics all run in the SDK.
 
 Outputs in `out/`: `<id>.inp2`, `<id>.plan.json`, `<id>.textures/`,
 `<id>.build-report.json`, `<id>.runtime-load.json`, or `<id>.diagnostics.json`

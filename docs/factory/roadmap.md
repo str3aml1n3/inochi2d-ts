@@ -150,12 +150,12 @@ frame: vertices (pos+uv), indices, commands (texture, blend, mask state,
 ranges) and texture pixels. Tests: counts match parts; UVs within [0,1];
 command order = zsort order.
 
-**B2. Three.js viewer** — `factory/viewer/` (Vite + Three.js): draws the
+**B2. Three.js viewer** *(done, ADR-0015: `factory view <file.inp2>`; served by a local Node server, not WebSocket)* — `factory/viewer/` (Vite + Three.js): draws the
 DrawList with one BufferGeometry, blend modes, stencil masks; parameter
 sliders and animation playback driven through the A4 server over WebSocket.
 The geometry always comes from the official runtime; the viewer only draws.
 
-**B3. Playwright visual + functional tests** — screenshot goldens per
+**B3. Playwright visual + functional tests** *(done for the fixtures, ADR-0015; golden screenshots of posed frames still to add)* — screenshot goldens per
 character × (rest, parameter extremes, animation frames), pixel-diff
 thresholds; functional checks (slider changes pixels in the expected region,
 animation plays, physics settles). Also verifies the coordinate assumptions
@@ -163,7 +163,7 @@ animation plays, physics settles). Also verifies the coordinate assumptions
 - Done when: CI runs Playwright headless Chromium against both fixtures and
   fails on a visual regression.
 
-**B4. Composite check stage** — `render-check`: rest-pose render must match
+**B4. Composite check stage** *(composite check done as a viewer test, max difference 4/255; a pipeline stage that runs it on every build remains)* — `render-check`: rest-pose render must match
 the IR's flattened artwork (per-pixel tolerance). Catches wrong zsort, flips,
 UV errors.
 

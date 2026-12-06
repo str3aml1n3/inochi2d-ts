@@ -39,8 +39,14 @@ export interface FrameCommand {
   vtxOffset: number;
   idxOffset: number;
   elements: number;
+  /** Vertices in the command's mesh (0 when it draws no mesh). */
+  vtxCount: number;
   /** Texture slots, as stored in the file's TEX_SECT order. */
   textures: number[];
+  /** PartVars of a Part draw (normal or maskedDraw), with offsets applied. */
+  opacity?: number;
+  tint?: [number, number, number];
+  screenTint?: [number, number, number];
 }
 
 /** One frame of the official draw list. */
@@ -129,7 +135,7 @@ export class BridgeSession {
 }
 
 /** World-space x,y vertices of the mesh a draw command draws. */
-export function commandVertices(frame: Frame, command: FrameCommand, count: number): number[] {
+export function commandVertices(frame: Frame, command: FrameCommand, count = command.vtxCount): number[] {
   const out: number[] = [];
   for (let v = command.vtxOffset; v < command.vtxOffset + count; v++) out.push(frame.vertices[v * 4]!, frame.vertices[v * 4 + 1]!);
   return out;

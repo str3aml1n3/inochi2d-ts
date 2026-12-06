@@ -25,7 +25,7 @@ import { PLAN_SCHEMA_PATH, planProblems } from "../plan/validate.js";
 import { sha256Hex } from "../util/hash.js";
 import { readPngInfo } from "../util/png.js";
 
-export const FACTORY_VERSION = "0.9.0";
+export const FACTORY_VERSION = "0.10.0";
 
 /** The SDK's serialized TypeId where it differs from the class name (meshdeformer.d: `@TypeId("MeshGroup")`). */
 const SERIALIZED_TYPE: Record<string, string> = { MeshDeformer: "MeshGroup" };

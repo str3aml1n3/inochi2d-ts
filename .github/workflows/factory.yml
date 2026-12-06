@@ -40,6 +40,10 @@ jobs:
       - run: npm ci
       - run: npm run native:build
       - run: npm run test:native
+      - name: Viewer tests (Playwright, headless Chromium)
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:viewer
       - name: Compile the fixture characters
         run: |
           set +e

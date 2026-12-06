@@ -108,14 +108,22 @@ void describeFrame(ref Appender!string o, Puppet puppet, Part[] parts) {
     foreach (ci, ref cmd; dl.commands) {
         if (ci) o ~= ",";
         o ~= `{"part":`;
-        bool found = false;
+        uint vtxCount = 0;
         foreach (i, ref al; allocs)
             if (cmd.elemCount && al.idxOffset == cmd.idxOffset && al.vtxOffset == cmd.vtxOffset) {
                 jsonString(o, parts[i].name[]);
-                found = true;
+                vtxCount = al.vtxCount;
                 break;
             }
-        if (!found) o ~= "null";
+        if (!vtxCount) o ~= "null";
+        o ~= format(`,"vtxCount":%d`, vtxCount);
+        // Part draws carry PartVars (tint, screen tint, opacity, emission);
+        // mask definitions do not use them.
+        if (cmd.state == DrawState.normal || cmd.state == DrawState.maskedDraw) {
+            auto pv = cast(PartVars*) cmd.variables.ptr;
+            o ~= format(`,"opacity":%.7g,"tint":[%.7g,%.7g,%.7g],"screenTint":[%.7g,%.7g,%.7g]`,
+                pv.opacity, pv.tint.x, pv.tint.y, pv.tint.z, pv.screenTint.x, pv.screenTint.y, pv.screenTint.z);
+        }
         o ~= format(`,"state":"%s","mask":"%s","blend":%d,"vtxOffset":%d,"idxOffset":%d,"elements":%d,"textures":[`,
             cmd.state < STATES.length ? STATES[cmd.state] : "unknown",
             cmd.maskMode < MASKS.length ? MASKS[cmd.maskMode] : "unknown",

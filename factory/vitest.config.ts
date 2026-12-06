@@ -18,6 +18,16 @@ export default defineConfig({
           testTimeout: 60_000,
         },
       },
+      {
+        // The Three.js viewer in headless Chromium (Playwright), drawing the
+        // official runtime's draw list. Needs the native bridge and Chromium.
+        test: {
+          name: "viewer",
+          include: ["test/viewer/**/*.test.ts"],
+          testTimeout: 60_000,
+          hookTimeout: 120_000,
+        },
+      },
     ],
   },
 });

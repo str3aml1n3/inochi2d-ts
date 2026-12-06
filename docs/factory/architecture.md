@@ -14,7 +14,7 @@ fields, and no step needs a graphical editor.
 character.json (IR 0.1.0) + layer PNGs
         │  read-ir, validate-ir, load-artwork            [TypeScript]
         ▼
-<id>.plan.json (puppet plan 0.3.0) + <id>.textures/*.png
+<id>.plan.json (puppet plan 0.4.0) + <id>.textures/*.png
         │  build-plan: rig from layer roles               [TypeScript, pure function]
         ▼
 inochi-bridge-patched build                               [D, official SDK @38977d2]
@@ -29,6 +29,7 @@ inochi-bridge-patched build                               [D, official SDK @3897
         │  runtime-load: Puppet.fromStream (patched SDK), structure + round trip
         │  pose-check: each parameter at its extremes moves exactly its bound parts
         │  physics-check: each physics driver swings when its anchor moves, and settles
+        │  animation-check: each animation plays, hits its keyframes, moves the puppet, loops cleanly
         │  upstream-check: Puppet.fromStream (unpatched SDK), recorded
         ▼
 <id>.build-report.json, <id>.runtime-load.json, or <id>.diagnostics.json
@@ -39,13 +40,13 @@ inochi-bridge-patched build                               [D, official SDK @3897
 | Path | Language | Role |
 |---|---|---|
 | `factory/schemas/character-ir/0.1.0` | JSON Schema | Character description: canvas, layered artwork with roles and sha256 |
-| `factory/schemas/puppet-plan/0.3.0` | JSON Schema | Which SDK objects to construct: nodes, parts, meshes, textures, transforms, parameters, bindings and physics drivers |
+| `factory/schemas/puppet-plan/0.4.0` | JSON Schema | Which SDK objects to construct: nodes, parts, meshes, textures, transforms, parameters, bindings, physics drivers, deformers and animations |
 | `factory/src/ir`, `src/plan`, `src/rig` | TS | IR validation, IR → plan with a generated rig (grid meshes, role groups, parameters) |
 | `factory/src/pipeline/compile.ts` | TS | Stage runner, reports, diagnostics |
 | `factory/src/native/bridge.ts` | TS | Runs the native bridge |
 | `factory/src/inp2` | TS | Strict INP2 **decoder** and canonical view (verification, future browser reader). No encoder. |
 | `factory/native` | D | `inochi-bridge`: `build`, `inspect`, `pose`, `simulate`, `dump`, `golden` on the pinned official SDK |
-| `factory/native/patches` | diff | 12 SDK bug-fix patches (ADR-0007, 0009, 0010) and dependency patches in `deps/` (ADR-0008) |
+| `factory/native/patches` | diff | 13 SDK bug-fix patches (ADR-0007, 0009, 0010, 0011) and dependency patches in `deps/` (ADR-0008) |
 | `lib/` | TS | Original 2023 three.js INP1 loader, unchanged |
 
 ## Independence of concerns (requirement 6)

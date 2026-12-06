@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { CharacterIR } from "../../src/ir/types.js";
 import { planFromIR } from "../../src/plan/from-ir.js";
+import { IDLE, idleAnimation } from "../../src/rig/generate.js";
 import { planProblems } from "../../src/plan/validate.js";
 
 const ir = (): CharacterIR => JSON.parse(readFileSync(new URL("../fixtures/characters/minimal/character.json", import.meta.url), "utf8"));
@@ -82,7 +83,11 @@ describe("puppet plan validation", () => {
 });
 
 describe("plan parameters (schema 0.2.0)", () => {
-  const withParam = (param: object) => ({ ...plan(), parameters: [param] });
+  // The generated Idle animation targets the generated parameters, so it goes too.
+  const withParam = (param: object) => {
+    const { animations: _idle, ...rest } = plan();
+    return { ...rest, parameters: [param] };
+  };
   const base = { name: "P", isVec2: false, min: [-1, 0], max: [1, 0], defaults: [0, 0], axisPoints: [[0, 1], [0, 1]] };
 
   it("accepts a 1D value binding with unset keypoints", () => {
@@ -138,5 +143,24 @@ describe("generated rig: hair physics (chibi fixture)", () => {
     expect(planProblems(p).some((m) => /already driven/.test(m))).toBe(true);
     if (node.type === "SimplePhysics") node.parameter = 99;
     expect(planProblems(p).some((m) => /missing parameter/.test(m))).toBe(true);
+  });
+});
+
+describe("generated Idle animation (ADR-0011)", () => {
+  it("animates the generated parameters in one seamless loop", () => {
+    const p = plan();
+    expect(p.animations).toHaveLength(1);
+    const idle = p.animations![0]!;
+    expect(idle).toMatchObject({ name: "Idle", length: IDLE.fps * IDLE.seconds });
+    expect(planProblems(p)).toEqual([]);
+    for (const lane of idle.lanes) {
+      expect(lane.keyframes[0]!.frame).toBe(0);
+      expect(lane.keyframes.at(-1)!.frame).toBe(idle.length); // the loop seam
+      expect(lane.keyframes.at(-1)!.value).toBe(lane.keyframes[0]!.value);
+    }
+  });
+
+  it("is left out when there are no parameters to animate", () => {
+    expect(idleAnimation([])).toEqual([]);
   });
 });

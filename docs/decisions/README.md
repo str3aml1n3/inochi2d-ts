@@ -15,3 +15,4 @@ A decision is changed by adding a new record that supersedes the old one, not by
 | [0008](0008-generated-rig.md) | Generate a basic rig from layer roles, and prove it moves | Accepted |
 | [0009](0009-physics-drivers.md) | Physics: SimplePhysics drivers, generated hair sway, physics-check | Accepted |
 | [0010](0010-mesh-deformers.md) | Deformer nodes: MeshDeformer in the plan, patch 0012 | Accepted |
+| [0011](0011-animations.md) | Animations: plan 0.4.0, patch 0013, playback in the runtime, generated Idle | Accepted |

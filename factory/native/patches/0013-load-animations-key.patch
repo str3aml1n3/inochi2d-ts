@@ -1,0 +1,13 @@
+diff --git a/source/inochi2d/puppet.d b/source/inochi2d/puppet.d
+index df390f2..c511823 100644
+--- a/source/inochi2d/puppet.d
++++ b/source/inochi2d/puppet.d
+@@ -265,7 +265,7 @@ protected:
+         object.tryGetRef(root, "nodes");
+         if ("param" in object)
+             object["param"].deserialize(parameters_);
+-        if ("animation" in object)
++        if ("animations" in object)
+             object["animations"].deserialize(animations_);
+     }
+ 

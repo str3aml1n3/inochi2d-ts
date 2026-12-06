@@ -1,5 +1,5 @@
-/** TypeScript view of schemas/puppet-plan/0.3.0.schema.json. */
-export const PLAN_VERSION = "0.3.0" as const;
+/** TypeScript view of schemas/puppet-plan/0.4.0.schema.json. */
+export const PLAN_VERSION = "0.4.0" as const;
 
 export interface PlanTexture {
   path: string;
@@ -100,4 +100,38 @@ export interface PuppetPlan {
   textures: PlanTexture[];
   nodes: PlanNode[];
   parameters?: PlanParameter[];
+  animations?: PlanAnimation[];
+}
+
+export const INTERPOLATIONS = ["nearest", "linear", "stepped", "quadratic", "cubic"] as const;
+export const MERGE_MODES = ["additive", "weighted", "multiplicative", "forced", "passthrough"] as const;
+
+export interface PlanKeyframe {
+  frame: number;
+  value: number;
+  /** Tension for quadratic interpolation (default 0.5). */
+  tension?: number;
+}
+
+export interface PlanAnimationLane {
+  /** Index into parameters. */
+  parameter: number;
+  axis: 0 | 1;
+  interpolation: (typeof INTERPOLATIONS)[number];
+  mergeMode?: (typeof MERGE_MODES)[number];
+  keyframes: PlanKeyframe[];
+}
+
+/** An official Animation. The file stores no name; it is identified by index (ADR-0011). */
+export interface PlanAnimation {
+  name: string;
+  /** Seconds per frame. */
+  timestep: number;
+  /** Length in frames. */
+  length: number;
+  leadIn?: number;
+  leadOut?: number;
+  additive?: boolean;
+  weight?: number;
+  lanes: PlanAnimationLane[];
 }

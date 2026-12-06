@@ -32,7 +32,8 @@ beforeAll(() => {
   dir = tmp();
   const base = compileCharacter(IR, { outDir: dir, bridge: bridge() });
   if (!base.ok) throw new Error("minimal character did not compile");
-  const generated = JSON.parse(readFileSync(join(dir, "minimal.plan.json"), "utf8")) as PuppetPlan;
+  // Hand-made parameters replace the generated ones, so the generated Idle animation goes too.
+  const { animations: _idle, ...generated } = JSON.parse(readFileSync(join(dir, "minimal.plan.json"), "utf8")) as PuppetPlan;
   plan = {
     ...generated,
     nodes: [

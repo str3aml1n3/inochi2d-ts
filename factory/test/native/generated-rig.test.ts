@@ -8,8 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
-import { bridgePose, bridgeSimulate, findBridge, type Bridge, type PosedPart } from "../../src/native/bridge.js";
-import { compileCharacter, type CompileResult, type PhysicsCheckDetail, type PoseCheckDetail } from "../../src/pipeline/compile.js";
+import { bridgeAnimate, bridgePose, bridgeSimulate, findBridge, type Bridge, type PosedPart } from "../../src/native/bridge.js";
+import { compileCharacter, type AnimationCheckDetail, type CompileResult, type PhysicsCheckDetail, type PoseCheckDetail } from "../../src/pipeline/compile.js";
 
 const CHIBI = fileURLToPath(new URL("../fixtures/characters/chibi/character.json", import.meta.url));
 const bridge = (): Bridge => {
@@ -57,6 +57,7 @@ describe("generated rig: chibi fixture", () => {
       "runtime-load:pass",
       "pose-check:pass",
       "physics-check:pass",
+      "animation-check:pass",
       "upstream-check:known-upstream-defects",
     ]);
   });
@@ -136,5 +137,23 @@ describe("generated rig: chibi fixture", () => {
     // Hair 104x40, grid 3x1: bottom row shifts -0.5*104*sway, top row 0 -> centroid -26*sway.
     // The head group adds 8.32 (0.08 x 104).
     for (const f of sim.frames.slice(1)) expect(f.parts.Hair![0] - restX).toBeCloseTo(8.32 - 26 * f.params["Hair Sway"]![0], 3);
+  });
+
+  it("Idle loop: breathes, sways, loops without a seam, and the hair reacts through physics", () => {
+    const detail = (result.report.stages.find((s) => s.stage === "animation-check")?.detail as { animations: AnimationCheckDetail[] }).animations;
+    expect(detail).toEqual([{ animation: "Idle", framesPlayed: 240, travel: expect.any(Number), maxStep: expect.any(Number), seamStep: expect.any(Number) }]);
+    expect(detail[0]!.seamStep).toBeLessThanOrEqual(detail[0]!.maxStep);
+    const r = bridgeAnimate(bridge().patched, puppet, 0, 240, 1 / 30, true);
+    if (!r.ok) throw new Error(r.error);
+    const breath = r.frames.map((f) => f.params.Breath![0]);
+    expect(Math.max(...breath)).toBeCloseTo(1, 3); // a full breath at mid-loop
+    expect(breath[60]).toBeCloseTo(1, 3);
+    expect(breath[120]).toBeCloseTo(0, 3); // wrapped back to the start
+    // Hair Sway is not animated: the pendulum moves it as the head sways.
+    const sway = r.frames.map((f) => f.params["Hair Sway"]![0]);
+    expect(Math.max(...sway.map(Math.abs))).toBeGreaterThan(0.005);
+    // The head travels further than the hips (it rides the body sway).
+    const travel = (name: string) => Math.max(...r.frames.map((f) => Math.abs(f.parts[name]![0] - r.frames[0]!.parts[name]![0])));
+    expect(travel("Head")).toBeGreaterThan(travel("Body"));
   });
 });

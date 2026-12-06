@@ -91,6 +91,7 @@ describe("headless compiler: minimal character", () => {
       "runtime-load:pass",
       "pose-check:pass",
       "physics-check:pass",
+      "animation-check:pass",
       "upstream-check:known-upstream-defects",
     ]);
     const rt = JSON.parse(readFileSync(r.runtimePath!, "utf8"));
@@ -138,7 +139,7 @@ describe("headless compiler: minimal character", () => {
 });
 
 describe("native bridge refuses bad plans", () => {
-  const plan = (nodes: unknown[]) => ({ planVersion: "0.3.0", puppet: { name: "x" }, textures: [], nodes });
+  const plan = (nodes: unknown[]) => ({ planVersion: "0.4.0", puppet: { name: "x" }, textures: [], nodes });
   const cases: [string, unknown, RegExp][] = [
     ["unsupported plan version", { ...plan([]), planVersion: "9" }, /unsupported planVersion/],
     ["unsupported node type", plan([{ type: "Bone", name: "b" }]), /unsupported node type/],

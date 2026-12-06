@@ -16,13 +16,17 @@
  *                    from the top of the hair: the lower hair swings opposite
  *                    to the head's motion and settles
  *
+ * Animations (ADR-0011), generated when their parameters exist:
+ *   Idle             seamless loop: one breath, a slow body sway, the head
+ *                    lagging the body; hair physics reacts on its own
+ *
  * Coordinates: puppet pixels, canvas centre at the origin, y down. A node's
  * translation is relative to its parent. Layers are listed back to front in
  * the IR; Inochi2D draws higher zsort first, so zsort = layerCount - 1 - index.
  * Plan node order is the depth-first order of the tree the SDK builds.
  */
 import type { CharacterIR, LayerRole } from "../ir/types.js";
-import { PLAN_VERSION, type KeypointValue, type PlanBinding, type PlanNode, type PlanParameter, type PlanPart, type PlanPhysics, type PuppetPlan } from "../plan/types.js";
+import { PLAN_VERSION, type KeypointValue, type PlanAnimation, type PlanAnimationLane, type PlanBinding, type PlanNode, type PlanParameter, type PlanPart, type PlanPhysics, type PuppetPlan } from "../plan/types.js";
 import { gridMesh, round } from "./mesh.js";
 
 export interface LayerSize {
@@ -46,6 +50,20 @@ export const RIG = {
   bodyLean: 0.06, // radians at Body Angle = +-1
   breath: 0.02, // top-of-body rise at Breath = 1, x body height
   hairSwing: 0.5, // bottom-edge shift at Hair Sway = +-1 (a half turn), x hair width
+} as const;
+
+/**
+ * Idle loop timing and amounts (parameter units). One loop is one breath
+ * cycle; the sway completes one period per loop. A keyframe at `length` is the
+ * loop seam: playback wraps there to frame 0, which holds the same value.
+ */
+export const IDLE = {
+  fps: 30,
+  seconds: 4,
+  breath: 1,
+  bodySway: 0.35,
+  headSway: 0.25, // Head Angle X, lagging the body by a quarter loop
+  headNod: 0.15, // Head Angle Y, down on the exhale
 } as const;
 
 /** Pendulum settings for hair; the length is the hair layer's height. */
@@ -240,11 +258,38 @@ export function planFromIR(ir: CharacterIR, sizes: LayerSize[], texturePaths: st
     });
   }
 
+  const animations = idleAnimation(parameters);
   return {
     planVersion: PLAN_VERSION,
     puppet: { name: ir.character.name },
     textures: texturePaths.map((path) => ({ path, encoding: "png" as const })),
     nodes,
     ...(parameters.length ? { parameters } : {}),
+    ...(animations.length ? { animations } : {}),
   };
+}
+
+/**
+ * The Idle loop over the generated parameters. Cubic lanes through evenly
+ * spaced keyframes; every lane ends on the value it starts with, so the loop
+ * is seamless. Returns [] when there is nothing to animate.
+ */
+export function idleAnimation(parameters: PlanParameter[]): PlanAnimation[] {
+  const length = IDLE.fps * IDLE.seconds;
+  const q = length / 4;
+  const index = (name: string) => parameters.findIndex((p) => p.name === name);
+  const lanes: PlanAnimationLane[] = [];
+  const lane = (name: string, axis: 0 | 1, values: number[]) => {
+    const parameter = index(name);
+    if (parameter < 0) return;
+    const keyframes = values.map((value, k) => ({ frame: Math.round(k * q), value: round(value) }));
+    lanes.push({ parameter, axis, interpolation: "cubic", keyframes });
+  };
+  // Quarter-loop keyframes: rest, peak, rest, trough, rest (seam at `length`).
+  lane(PARAM_NAMES.breath, 0, [0, IDLE.breath / 2, IDLE.breath, IDLE.breath / 2, 0]);
+  lane(PARAM_NAMES.bodyAngle, 0, [0, IDLE.bodySway, 0, -IDLE.bodySway, 0]);
+  lane(PARAM_NAMES.headAngle, 0, [-IDLE.headSway, 0, IDLE.headSway, 0, -IDLE.headSway]);
+  lane(PARAM_NAMES.headAngle, 1, [0, IDLE.headNod / 2, IDLE.headNod, IDLE.headNod / 2, 0]);
+  if (!lanes.length) return [];
+  return [{ name: "Idle", timestep: 1 / IDLE.fps, length, lanes }];
 }

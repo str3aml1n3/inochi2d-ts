@@ -2,7 +2,8 @@
  * Headless compiler pipeline: character IR (0.1.0) -> native INP2 puppet.
  *
  *   read-ir -> validate-ir -> load-artwork -> build-plan -> native-build
- *     -> verify-stream -> runtime-load -> pose-check -> physics-check -> upstream-check
+ *     -> verify-stream -> runtime-load -> pose-check -> physics-check -> animation-check
+ *     -> upstream-check
  *
  * Construction, serialization and loading all happen in the official
  * Inochi2D SDK (factory/native, see docs/decisions/0005). TypeScript only
@@ -17,14 +18,14 @@ import { isDeepStrictEqual } from "node:util";
 import { decodeINP2, toCanonical, type Canonical, DataObject } from "../inp2/index.js";
 import { IR_SCHEMA_PATH, validateIR, type IRIssue } from "../ir/validate.js";
 import { IR_VERSION, type CharacterIR } from "../ir/types.js";
-import { bridgeBuild, bridgeDump, bridgeInspect, bridgePose, bridgeSimulate, sdkPin, type Bridge, type InspectedNode, type Inspection } from "../native/bridge.js";
+import { bridgeBuild, bridgeDump, bridgeInspect, bridgePose, bridgeSimulate, bridgeAnimate, sdkPin, type Bridge, type InspectedNode, type Inspection } from "../native/bridge.js";
 import { planFromIR } from "../plan/from-ir.js";
 import { PLAN_VERSION, type PuppetPlan } from "../plan/types.js";
 import { PLAN_SCHEMA_PATH, planProblems } from "../plan/validate.js";
 import { sha256Hex } from "../util/hash.js";
 import { readPngInfo } from "../util/png.js";
 
-export const FACTORY_VERSION = "0.6.0";
+export const FACTORY_VERSION = "0.7.0";
 
 /** The SDK's serialized TypeId where it differs from the class name (meshdeformer.d: `@TypeId("MeshGroup")`). */
 const SERIALIZED_TYPE: Record<string, string> = { MeshDeformer: "MeshGroup" };
@@ -39,6 +40,7 @@ export type StageName =
   | "runtime-load"
   | "pose-check"
   | "physics-check"
+  | "animation-check"
   | "upstream-check";
 export type StageStatus = "pass" | "fail" | "known-upstream-defects";
 
@@ -246,6 +248,25 @@ export function structureMismatches(plan: PuppetPlan, art: { width: number; heig
         problems.push(`${where}: binding ${j} targets ${gb.node}.${gb.property}, expected ${expectedNode}.${b.property}`);
     });
   });
+
+  // Animations carry no name in the file (ADR-0011): compare by index.
+  const anims = plan.animations ?? [];
+  if ((ins.animations ?? []).length !== anims.length) problems.push(`${(ins.animations ?? []).length} animations loaded, expected ${anims.length}`);
+  anims.forEach((a, i) => {
+    const got = ins.animations?.[i];
+    if (!got) return;
+    const where = `animation ${i} (${a.name})`;
+    if (!close(got.timestep, a.timestep) || got.length !== a.length) problems.push(`${where}: timestep ${got.timestep}, length ${got.length}`);
+    if (got.leadIn !== (a.leadIn ?? -1) || got.leadOut !== (a.leadOut ?? -1)) problems.push(`${where}: lead-in/out ${got.leadIn}/${got.leadOut}`);
+    if (got.additive !== (a.additive ?? false) || !close(got.weight, a.weight ?? 1)) problems.push(`${where}: additive ${got.additive}, weight ${got.weight}`);
+    if (got.lanes.length !== a.lanes.length) problems.push(`${where}: ${got.lanes.length} lanes loaded, expected ${a.lanes.length}`);
+    a.lanes.forEach((l, j) => {
+      const gl = got.lanes[j];
+      if (!gl) return;
+      const expected = { parameter: params[l.parameter]?.name ?? null, axis: l.axis, interpolation: l.interpolation, mergeMode: l.mergeMode ?? "forced", keyframes: l.keyframes.length };
+      if (!isDeepStrictEqual(gl, expected)) problems.push(`${where}: lane ${j} is ${JSON.stringify(gl)}, expected ${JSON.stringify(expected)}`);
+    });
+  });
   return problems;
 }
 
@@ -356,6 +377,79 @@ export function physicsCheck(bin: string, file: string, plan: PuppetPlan): { pro
     const r3 = (v: number) => Math.round(v * 1000) / 1000;
     detail.push({ driver: n.name, parameter: driven.name, input: input.name, peak: r3(peak), final: r3(final) });
     void i;
+  });
+  return { problems, detail };
+}
+
+export interface AnimationCheckDetail {
+  animation: string;
+  framesPlayed: number;
+  /** Largest Part centroid travel from the first frame, puppet pixels. */
+  travel: number;
+  /** Largest per-frame change of any animated parameter, and the change across the loop seam. */
+  maxStep: number;
+  seamStep: number | null;
+}
+
+/** Loops played per animation in animation-check, and tolerances. */
+export const ANIMATION_CHECK = { loops: 2, keyTolerance: 1e-3, minTravel: 0.01, seamFactor: 2 } as const;
+
+/**
+ * Plays every animation in the official runtime (looping, physics on, one
+ * update per animation frame) and checks that:
+ *  - every value stays finite and every animated axis within its min..max;
+ *  - at each keyframe frame the parameter has the keyframe's value (a stepped
+ *    key is checked one frame later: AnimationLane.get returns the previous
+ *    key until the time passes the key's frame, so on the frame itself the
+ *    result depends on float rounding);
+ *  - the animation moves at least one Part;
+ *  - when every lane has a keyframe at `length` (a loop seam), the change
+ *    across the wrap is no bigger than seamFactor x the largest change elsewhere.
+ */
+export function animationCheck(bin: string, file: string, plan: PuppetPlan): { problems: string[]; detail: AnimationCheckDetail[] } {
+  const problems: string[] = [];
+  const detail: AnimationCheckDetail[] = [];
+  const params = plan.parameters ?? [];
+  (plan.animations ?? []).forEach((anim, i) => {
+    const frames = anim.length * ANIMATION_CHECK.loops;
+    const r = bridgeAnimate(bin, file, i, frames, anim.timestep, true);
+    if (!r.ok) {
+      problems.push(`${anim.name}: playback failed: ${r.error}`);
+      return;
+    }
+    if (!r.frames.every((f) => Object.values(f.params).flat().every(Number.isFinite) && Object.values(f.parts).flat().every(Number.isFinite)))
+      problems.push(`${anim.name}: non-finite values during playback`);
+    let maxStep = 0;
+    let seamStep = 0;
+    for (const lane of anim.lanes) {
+      const param = params[lane.parameter]!;
+      const range = param.max[lane.axis]! - param.min[lane.axis]!;
+      const values = r.frames.map((f) => f.params[param.name]![lane.axis]!);
+      if (values.some((v) => v < param.min[lane.axis]! - 1e-6 || v > param.max[lane.axis]! + 1e-6))
+        problems.push(`${anim.name}: ${param.name} axis ${lane.axis} leaves its range`);
+      const shift = lane.interpolation === "stepped" ? 1 : 0;
+      const keys = new Map(lane.keyframes.map((k) => [k.frame + shift, k.value]));
+      r.frames.forEach((f, n) => {
+        const at = Math.round(f.frame);
+        const expected = keys.get(at);
+        if (expected !== undefined && Math.abs(f.frame - at) < 1e-3 && Math.abs(values[n]! - expected) > ANIMATION_CHECK.keyTolerance * range)
+          problems.push(`${anim.name}: ${param.name} axis ${lane.axis} is ${values[n]} at frame ${at}, keyframe says ${expected}`);
+      });
+      r.frames.forEach((f, n) => {
+        if (n === 0) return;
+        const step = Math.abs(values[n]! - values[n - 1]!);
+        if (f.frame < r.frames[n - 1]!.frame) seamStep = Math.max(seamStep, step);
+        else maxStep = Math.max(maxStep, step);
+      });
+    }
+    const first = r.frames[0]!.parts;
+    const travel = Math.max(0, ...r.frames.flatMap((f) => Object.entries(f.parts).map(([name, c]) => Math.hypot(c[0] - first[name]![0], c[1] - first[name]![1]))));
+    if (!(travel > ANIMATION_CHECK.minTravel)) problems.push(`${anim.name}: moves no part (travel ${travel})`);
+    const seamed = anim.lanes.every((l) => l.keyframes.at(-1)!.frame === anim.length);
+    if (seamed && seamStep > ANIMATION_CHECK.seamFactor * maxStep + 1e-6)
+      problems.push(`${anim.name}: loop seam jumps ${seamStep}, largest step elsewhere ${maxStep}`);
+    const r4 = (v: number) => Math.round(v * 10000) / 10000;
+    detail.push({ animation: anim.name, framesPlayed: frames, travel: r4(travel), maxStep: r4(maxStep), seamStep: seamed ? r4(seamStep) : null });
   });
   return { problems, detail };
 }
@@ -476,6 +570,11 @@ export function compileCharacter(irPath: string, options: CompileOptions): Compi
     const physics = physicsCheck(options.bridge.patched, puppetPath, plan);
     if (physics.problems.length) throw new StageFailure("physics-check", "a physics driver does not react or does not settle", physics.problems);
     pass("physics-check", { drivers: physics.detail });
+
+    // animation-check: every animation plays in the runtime, hits its keyframes, moves the puppet and loops cleanly.
+    const animated = animationCheck(options.bridge.patched, puppetPath, plan);
+    if (animated.problems.length) throw new StageFailure("animation-check", "an animation does not play as planned", animated.problems);
+    pass("animation-check", { animations: animated.detail });
 
     // upstream-check: what the unmodified pinned SDK does with the same file.
     const pristine = bridgeInspect(options.bridge.pristine, puppetPath);

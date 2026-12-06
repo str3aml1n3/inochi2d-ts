@@ -68,7 +68,8 @@ beforeAll(() => {
   if (!base.ok) throw new Error("minimal character did not compile");
   // A flat hand-made rig on the minimal character's textures: this file tests
   // SDK parameter mechanics, independent of the generated rig.
-  const generated = JSON.parse(readFileSync(join(dir, "minimal.plan.json"), "utf8")) as PuppetPlan;
+  // Hand-made parameters replace the generated ones, so the generated Idle animation goes too.
+  const { animations: _idle, ...generated } = JSON.parse(readFileSync(join(dir, "minimal.plan.json"), "utf8")) as PuppetPlan;
   const quad = (hw: number, hh: number) => ({ vertices: [-hw, -hh, hw, -hh, hw, hh, -hw, hh], uvs: [0, 0, 1, 0, 1, 1, 0, 1], indices: [0, 1, 2, 2, 3, 0] });
   plan = {
     ...generated,

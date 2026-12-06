@@ -25,7 +25,10 @@
         given values held as a step input. Prints parameter values and Part
         centroids per frame.
 
-    The plan format is factory/schemas/puppet-plan/0.3.0.schema.json. It is
+    `animate <file.inp2> <index> <frames> <dt> [loop]`
+        Plays a stored animation with physics on (see cmdAnimate).
+
+    The plan format is factory/schemas/puppet-plan/0.4.0.schema.json. It is
     read with the official inp JSON reader.
 */
 module compiler;
@@ -47,6 +50,7 @@ import inochi2d.core;
 import inochi2d.nodes;
 import inochi2d.param;
 import inochi2d.puppet;
+import inochi2d.animation;
 
 import oracle : dump, jsonString;
 
@@ -207,8 +211,8 @@ Parameter buildParameter(ref DataNode p, Node[] nodes, string where) {
 
 public int cmdBuild(string planPath, string outPath) {
     DataNode plan = readJsonFile(planPath);
-    if (req(plan, "planVersion", "plan").text != "0.3.0")
-        throw new Exception("unsupported planVersion " ~ plan["planVersion"].text.idup ~ " (supported: 0.3.0)");
+    if (req(plan, "planVersion", "plan").text != "0.4.0")
+        throw new Exception("unsupported planVersion " ~ plan["planVersion"].text.idup ~ " (supported: 0.4.0)");
     string baseDir = dirOf(planPath);
 
     Puppet puppet = nogc_new!Puppet();
@@ -337,10 +341,20 @@ public int cmdBuild(string planPath, string outPath) {
             throw new Exception(link.where ~ ": parameter index out of range");
         link.node.param = puppet.parameters[link.parameter];
     }
+    Animation[] animations;
+    if (has(plan, "animations"))
+        foreach (i, ref a; plan["animations"].array)
+            animations ~= buildAnimation(a, puppet.parameters, format("animations[%d]", i));
 
     // Payload via the official serializer.
     DataNode root = DataNode.createObject();
     puppet.serialize(root);
+    if (animations.length) {
+        DataNode list = DataNode.createArray();
+        foreach (ref an; animations)
+            list ~= an.serialize();
+        root[INP_TAG_PAYLOAD]["animations"] = list;
+    }
 
     // TEX_SECT, matching Puppet.loadTextures: [{encoding: ubyte, data: blob}].
     DataNode texSect = DataNode.createArray();
@@ -406,6 +420,78 @@ void describeNode(ref Appender!string o, Node node, uint depth) {
         describeNode(o, child, depth + 1);
     }
     o ~= "]}";
+}
+
+immutable string[] INTERPOLATION = ["nearest", "linear", "stepped", "quadratic", "cubic"];
+immutable string[] MERGE_MODE = ["additive", "weighted", "multiplicative", "forced", "passthrough"];
+
+uint enumIndex(immutable string[] names, string value, string where) {
+    foreach (i, n; names) if (n == value) return cast(uint) i;
+    throw new Exception(where ~ ": unknown value " ~ value);
+}
+
+/**
+    Builds an official `Animation` (lanes, keyframes). The pinned Puppet has
+    no API to attach animations (`animations_` is private and read-only), so
+    the bridge serializes them with the SDK's own `Animation.onSerialize` and
+    puts the result under the payload's "animations" key, the key
+    `Puppet.onSerialize` writes (ADR-0011).
+*/
+Animation buildAnimation(ref DataNode a, Parameter[] params, string where) {
+    Animation anim;
+    anim.timestep = num(req(a, "timestep", where));
+    anim.length = inum(req(a, "length", where));
+    anim.leadIn = has(a, "leadIn") ? inum(a["leadIn"]) : -1;
+    anim.leadOut = has(a, "leadOut") ? inum(a["leadOut"]) : -1;
+    anim.additive = has(a, "additive") ? a["additive"].tryCoerce!bool(false) : false;
+    anim.animationWeight = has(a, "weight") ? num(a["weight"]) : 1;
+    if (!(anim.timestep > 0)) throw new Exception(where ~ ".timestep: must be > 0");
+    if (anim.length < 1) throw new Exception(where ~ ".length: must be >= 1");
+    foreach (li, ref l; req(a, "lanes", where).array) {
+        string lw = format("%s.lanes[%d]", where, li);
+        int pi = inum(req(l, "parameter", lw));
+        if (pi < 0 || pi >= params.length) throw new Exception(lw ~ ": parameter index out of range");
+        int axis = inum(req(l, "axis", lw));
+        if (axis < 0 || axis > 1 || (axis == 1 && !params[pi].isVec2))
+            throw new Exception(lw ~ ".axis: out of range for the parameter");
+        AnimationLane lane;
+        lane.paramRef = new AnimationParameterRef(params[pi], axis);
+        lane.interpolation = cast(InterpolateMode) enumIndex(INTERPOLATION, req(l, "interpolation", lw).text.idup, lw ~ ".interpolation");
+        lane.mergeMode = has(l, "mergeMode") ? cast(ParamMergeMode) enumIndex(MERGE_MODE, l["mergeMode"].text.idup, lw ~ ".mergeMode") : ParamMergeMode.forced;
+        int last = -1;
+        foreach (ki, ref k; req(l, "keyframes", lw).array) {
+            string kw = format("%s.keyframes[%d]", lw, ki);
+            Keyframe kf;
+            kf.frame = inum(req(k, "frame", kw));
+            kf.value = num(req(k, "value", kw));
+            kf.tension = has(k, "tension") ? num(k["tension"]) : 0.5;
+            if (kf.frame <= last || kf.frame > anim.length)
+                throw new Exception(kw ~ ".frame: frames must rise strictly and not pass length");
+            last = kf.frame;
+            lane.frames ~= kf;
+        }
+        if (!lane.frames.length) throw new Exception(lw ~ ".keyframes: need at least one");
+        anim.lanes ~= lane;
+    }
+    return anim;
+}
+
+void describeAnimations(ref Appender!string o, Puppet puppet) {
+    o ~= "[";
+    foreach (i, ref an; puppet.animations) {
+        if (i) o ~= ",";
+        o ~= format(`{"timestep":%.9g,"length":%d,"leadIn":%d,"leadOut":%d,"additive":%s,"weight":%.9g,"lanes":[`,
+            an.timestep, an.length, an.leadIn, an.leadOut, an.additive ? "true" : "false", an.animationWeight);
+        foreach (li, ref lane; an.lanes) {
+            if (li) o ~= ",";
+            o ~= `{"parameter":`;
+            if (lane.paramRef && lane.paramRef.targetParam) jsonString(o, lane.paramRef.targetParam.name[]); else o ~= "null";
+            o ~= format(`,"axis":%d,"interpolation":"%s","mergeMode":"%s","keyframes":%d}`,
+                lane.paramRef ? lane.paramRef.targetAxis : -1, INTERPOLATION[lane.interpolation], MERGE_MODE[lane.mergeMode], lane.frames.length);
+        }
+        o ~= "]}";
+    }
+    o ~= "]";
 }
 
 void describeParameters(ref Appender!string o, Puppet puppet) {
@@ -594,6 +680,71 @@ public int cmdSimulate(string path, string framesArg, string dtArg, string[] ass
     return 0;
 }
 
+/**
+    `animate <file> <index> <frames> <dt> [loop]`: plays animation `index`
+    with physics drivers on. The pinned `AnimationPlayer` cannot be used: it
+    looks animations up by name, a lookup that is commented out at the pin
+    (animations carry no name), and player.d is not compiled into the
+    library. This mirrors `AnimationPlayback.update`/`render`: each frame the
+    lanes are evaluated with the SDK's `AnimationLane.get` at the current
+    (fractional) frame and pushed with `Parameter.pushIOffsetAxis`; looping
+    wraps from the lead-out (or the end) back to the lead-in (or 0); a
+    non-looping animation holds its last frame. Prints per frame the
+    animation frame, parameter values and Part centroids.
+*/
+public int cmdAnimate(string path, string indexArg, string framesArg, string dtArg, bool loop) {
+    import std.conv : to;
+    import std.math : round;
+    string error;
+    Puppet puppet = loadPuppet(path, error);
+    if (!puppet) {
+        stderr.writeln("error: load failed: ", error);
+        return 2;
+    }
+    int index = indexArg.to!int;
+    if (index < 0 || index >= puppet.animations.length)
+        throw new Exception(format("no animation %d (puppet has %d)", index, puppet.animations.length));
+    Animation* an = &puppet.animations[index];
+    foreach (ref lane; an.lanes)
+        if (!lane.paramRef || !lane.paramRef.targetParam)
+            throw new Exception("animation lane has no parameter after load");
+    int frames = framesArg.to!int;
+    float dt = dtArg.to!float;
+    int loopBegin = an.leadIn > 0 && an.leadIn + 1 < an.length ? an.leadIn : 0;
+    int loopEnd = an.leadOut > 0 && an.leadOut + 1 < an.length ? an.leadOut : an.length;
+    float time = 0;
+    Appender!string o;
+    o ~= `{"frames":[`;
+    foreach (f; 0 .. frames + 1) {
+        if (f) {
+            time += dt;
+            int frame = cast(int) round(time / an.timestep);
+            if (loop && frame >= loopEnd)
+                time = loopBegin * an.timestep;
+            else if (frame + 1 >= an.length)
+                time = (an.length - 1) * an.timestep;
+        }
+        float hframe = time / an.timestep;
+        foreach (ref lane; an.lanes)
+            lane.paramRef.targetParam.pushIOffsetAxis(lane.paramRef.targetAxis, lane.get(hframe), lane.mergeMode);
+        puppet.update(dt);
+        if (f) o ~= ",";
+        o ~= format(`{"frame":%.6g,"params":{`, hframe);
+        foreach (i, p; puppet.parameters) {
+            if (i) o ~= ",";
+            jsonString(o, p.name[]);
+            o ~= format(`:[%.6g,%.6g]`, p.value.x, p.value.y);
+        }
+        o ~= `},"parts":{`;
+        bool first = true;
+        centroids(o, puppet.root, first);
+        o ~= "}}";
+    }
+    o ~= "]}";
+    writeln(o[]);
+    return 0;
+}
+
 public int cmdInspect(string path) {
     Appender!string o;
     string error;
@@ -619,6 +770,8 @@ public int cmdInspect(string path) {
     describeNode(o, puppet.root, 0);
     o ~= `,"parameters":`;
     describeParameters(o, puppet);
+    o ~= `,"animations":`;
+    describeAnimations(o, puppet);
     o ~= `,"messages":[],"reserialized":`;
     DataNode again = DataNode.createObject();
     puppet.serialize(again);

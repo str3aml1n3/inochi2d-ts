@@ -91,5 +91,37 @@ export function planProblems(plan: unknown): string[] {
       if (set === 0) problems.push(`${bat}/values sets no keypoint`);
     });
   });
+  const animationNames = new Set<string>();
+  (p.animations ?? []).forEach((anim, i) => {
+    const at = `/animations/${i}`;
+    if (animationNames.has(anim.name)) problems.push(`${at}/name duplicates another animation`);
+    animationNames.add(anim.name);
+    for (const key of ["leadIn", "leadOut"] as const) {
+      const v = anim[key];
+      if (v !== undefined && v >= anim.length) problems.push(`${at}/${key} must be below length`);
+    }
+    if (anim.leadIn !== undefined && anim.leadOut !== undefined && anim.leadIn > 0 && anim.leadOut > 0 && anim.leadIn >= anim.leadOut)
+      problems.push(`${at} leadIn must come before leadOut`);
+    const lanes = new Set<string>();
+    anim.lanes.forEach((lane, j) => {
+      const lat = `${at}/lanes/${j}`;
+      const param = p.parameters?.[lane.parameter];
+      if (!param) {
+        problems.push(`${lat}/parameter references a missing parameter`);
+        return;
+      }
+      if (lane.axis === 1 && !param.isVec2) problems.push(`${lat}/axis 1 needs a 2D parameter`);
+      if (driven.has(lane.parameter)) problems.push(`${lat}/parameter is driven by physics node ${driven.get(lane.parameter)}, which overwrites it`);
+      const key = `${lane.parameter}:${lane.axis}`;
+      if (lanes.has(key)) problems.push(`${lat} duplicates another lane on the same parameter axis`);
+      lanes.add(key);
+      lane.keyframes.forEach((k, n) => {
+        const kat = `${lat}/keyframes/${n}`;
+        if (n > 0 && k.frame <= lane.keyframes[n - 1]!.frame) problems.push(`${kat}/frame must be after the previous keyframe`);
+        if (k.frame > anim.length) problems.push(`${kat}/frame must not be after length`);
+        if (k.value < param.min[lane.axis]! || k.value > param.max[lane.axis]!) problems.push(`${kat}/value must lie within the parameter's min..max`);
+      });
+    });
+  });
   return problems;
 }

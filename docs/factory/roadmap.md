@@ -111,7 +111,7 @@ H can run in parallel with C–G once A is done.
 
 ### Phase A. Runtime capabilities at the pin
 
-**A1. Animations: save, load, play** *(next)*
+**A1. Animations: save, load, play** *(done, ADR-0011; the player itself is dead code at the pin, so the bridge mirrors `AnimationPlayback.render`)*
 - Deliverables: plan `animations` (lanes per parameter axis, keyframes,
   interpolation, timestep, length, lead-in/out, additive/weight); bridge builds
   them; SDK patch 0013 (load key); `animate` bridge command that plays an

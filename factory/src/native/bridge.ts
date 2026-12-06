@@ -92,12 +92,24 @@ export interface InspectedParameter {
   bindings: { node: string | null; property: string; setCount: number }[];
 }
 
+export interface InspectedAnimation {
+  timestep: number;
+  length: number;
+  leadIn: number;
+  leadOut: number;
+  additive: boolean;
+  weight: number;
+  /** parameter is the lane's parameter name, or null when the runtime could not resolve it. */
+  lanes: { parameter: string | null; axis: number; interpolation: string; mergeMode: string; keyframes: number }[];
+}
+
 export interface Inspection {
   loaded: true;
   name: string;
   textures: ({ width: number; height: number; channels: number } | null)[];
   root: InspectedNode;
   parameters: InspectedParameter[];
+  animations: InspectedAnimation[];
   messages: string[];
   reserialized: Canonical;
 }
@@ -151,4 +163,21 @@ export function bridgeSimulate(bin: string, file: string, frames: number, dt: nu
   const r = run(bin, ["simulate", file, String(frames), String(dt), ...args]);
   if (r.status !== 0) return { ok: false, error: r.stderr || `exit ${r.status}` };
   return { ok: true, frames: (JSON.parse(r.stdout) as { frames: SimulatedFrame[] }).frames };
+}
+
+export interface AnimatedFrame extends SimulatedFrame {
+  /** Fractional animation frame that was rendered. */
+  frame: number;
+}
+
+export type AnimateResult = { ok: true; frames: AnimatedFrame[] } | { ok: false; error: string };
+/**
+ * Plays animation `index` (file order) with physics drivers on, the way the
+ * SDK's AnimationPlayback renders lanes: `frames` updates of `dt` seconds
+ * after the first frame at time 0.
+ */
+export function bridgeAnimate(bin: string, file: string, index: number, frames: number, dt: number, loop = false): AnimateResult {
+  const r = run(bin, ["animate", file, String(index), String(frames), String(dt), ...(loop ? ["loop"] : [])]);
+  if (r.status !== 0) return { ok: false, error: r.stderr || `exit ${r.status}` };
+  return { ok: true, frames: (JSON.parse(r.stdout) as { frames: AnimatedFrame[] }).frames };
 }

@@ -2,10 +2,10 @@
  * Strict INP2 decoder.
  *
  * Implements tech-docs/inp2.md exactly. It is stricter than the official
- * reader at the pinned commit (see docs/decisions/0003-official-inp2-reader-defects.md):
+ * reader at the pinned commit (see docs/decisions/0006-pinned-sdk-defects-and-patches.md):
  * it consumes array/object end sentinels, decodes booleans, verifies blob CRCs,
  * requires zero padding, refuses duplicate keys and trailing bytes.
- * It is used to self-verify every stream the factory writes.
+ * It independently verifies every stream the official SDK writes for us.
  */
 import { EXTENDED_LENGTH_META, INP1_MAGIC, INP2_MAGIC, META_MASK, TAG_MASK, Tag } from "./constants.js";
 import { crc32 } from "./crc32.js";

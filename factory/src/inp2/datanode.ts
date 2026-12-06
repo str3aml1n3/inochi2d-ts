@@ -1,9 +1,8 @@
 /**
  * In-memory model of an INP2 DataNode tree.
  *
- * JavaScript numbers are ambiguous, so numeric values must be wrapped in an
- * explicit 32-bit type (Int32 / UInt32 / Float32). A bare `number` is rejected
- * by the encoder rather than guessed.
+ * Produced by the strict decoder. JavaScript numbers are ambiguous, so numeric
+ * values are wrapped in an explicit 32-bit type (Int32 / UInt32 / Float32).
  */
 
 export class Int32 {

@@ -1,9 +1,10 @@
+/** Pipeline stages that run before the official SDK. The full pipeline is tested in test/native. */
 import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { compileCharacter } from "../../src/pipeline/compile.js";
+import { canonicalDiff, compileCharacter } from "../../src/pipeline/compile.js";
 import { minimalFixture } from "../../scripts/make-minimal-fixture.js";
 
 const FIXTURE_DIR = fileURLToPath(new URL("../fixtures/characters/minimal", import.meta.url));
@@ -15,34 +16,31 @@ function fixtureCopy(): string {
   return dir;
 }
 
-describe("compile pipeline (IR -> INP2)", () => {
+function edit(dir: string, f: (ir: any) => void) {
+  const p = join(dir, "character.json");
+  const ir = JSON.parse(readFileSync(p, "utf8"));
+  f(ir);
+  writeFileSync(p, JSON.stringify(ir));
+}
+
+describe("compile pipeline, pre-SDK stages", () => {
   it("committed fixture equals the generator's output", () => {
     const { files, ir } = minimalFixture();
     expect(JSON.parse(readFileSync(join(FIXTURE_DIR, "character.json"), "utf8"))).toEqual(ir);
     for (const [rel, data] of Object.entries(files)) expect(Buffer.from(readFileSync(join(FIXTURE_DIR, rel))).equals(Buffer.from(data))).toBe(true);
   });
 
-  it("compiles the minimal character and records every stage", () => {
-    const out = tmp();
-    const r = compileCharacter(join(FIXTURE_DIR, "character.json"), { outDir: out, oracle: null });
-    expect(r.ok).toBe(true);
+  it("fails at native-build with diagnostics when the bridge is not built", () => {
+    const r = compileCharacter(join(FIXTURE_DIR, "character.json"), { outDir: tmp(), bridge: null });
+    expect(r.ok).toBe(false);
     expect(r.report.stages.map((s) => `${s.stage}:${s.status}`)).toEqual([
       "read-ir:pass",
       "validate-ir:pass",
       "load-artwork:pass",
-      "serialize-inp2:pass",
-      "self-verify:pass",
-      "runtime-load:not-run",
+      "build-plan:pass",
+      "native-build:fail",
     ]);
-    expect(r.report.output?.textures).toBe(2);
-    expect(readFileSync(r.puppetPath!).subarray(0, 8).toString("latin1")).toBe("TRNSRTS2");
-  });
-
-  it("is reproducible: same inputs give byte-identical puppet and report", () => {
-    const a = compileCharacter(join(FIXTURE_DIR, "character.json"), { outDir: tmp(), oracle: null });
-    const b = compileCharacter(join(fixtureCopy(), "character.json"), { outDir: tmp(), oracle: null });
-    expect(readFileSync(a.puppetPath!).equals(readFileSync(b.puppetPath!))).toBe(true);
-    expect(readFileSync(a.reportPath, "utf8")).toBe(readFileSync(b.reportPath, "utf8"));
+    expect(JSON.parse(readFileSync(r.diagnosticsPath!, "utf8")).message).toMatch(/native:build/);
   });
 
   const failures: [string, (dir: string) => void, string, RegExp][] = [
@@ -52,17 +50,11 @@ describe("compile pipeline (IR -> INP2)", () => {
     ["missing artwork", (d) => edit(d, (ir) => (ir.layers[0].artwork.path = "layers/nope.png")), "load-artwork", /artwork problem/],
     ["layer outside canvas", (d) => edit(d, (ir) => (ir.layers[0].placement.x = 12)), "load-artwork", /artwork problem/],
   ];
-  function edit(dir: string, f: (ir: any) => void) {
-    const p = join(dir, "character.json");
-    const ir = JSON.parse(readFileSync(p, "utf8"));
-    f(ir);
-    writeFileSync(p, JSON.stringify(ir));
-  }
   for (const [name, breakIt, stage, msg] of failures) {
     it(`writes diagnostics when it fails: ${name}`, () => {
       const dir = fixtureCopy();
       breakIt(dir);
-      const r = compileCharacter(join(dir, "character.json"), { outDir: tmp(), oracle: null });
+      const r = compileCharacter(join(dir, "character.json"), { outDir: tmp(), bridge: null });
       expect(r.ok).toBe(false);
       expect(r.puppetPath).toBeUndefined();
       const diag = JSON.parse(readFileSync(r.diagnosticsPath!, "utf8"));
@@ -70,4 +62,12 @@ describe("compile pipeline (IR -> INP2)", () => {
       expect(diag.message).toMatch(msg);
     });
   }
+});
+
+describe("canonicalDiff", () => {
+  it("reports changed, added and removed paths", () => {
+    const a = { $object: [["x", { $i32: 1 }], ["y", [true, "a"]], ["gone", null]] as [string, any][] };
+    const b = { $object: [["x", { $i32: 2 }], ["y", [true, "b"]], ["new", null]] as [string, any][] };
+    expect(canonicalDiff(a, b).sort()).toEqual([".gone", ".new", ".x", ".y[1]"]);
+  });
 });

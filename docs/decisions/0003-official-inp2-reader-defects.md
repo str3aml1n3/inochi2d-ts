@@ -1,6 +1,6 @@
 # 0003. How runtime loading is tested while the official INP2 reader has defects
 
-Status: Accepted (2026-12-05)
+Status: Superseded by 0006 (2026-12-06). Accepted 2026-12-05.
 
 ## Context
 

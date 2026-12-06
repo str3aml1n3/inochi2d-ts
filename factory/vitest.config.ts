@@ -10,11 +10,11 @@ export default defineConfig({
         },
       },
       {
-        // Runtime loading tests need the official oracle (npm run oracle:build).
-        // They FAIL, never skip, when the oracle is missing.
+        // Tests that run the official SDK need the native bridge (npm run native:build).
+        // They FAIL, never skip, when it is missing.
         test: {
-          name: "runtime",
-          include: ["test/runtime/**/*.test.ts"],
+          name: "native",
+          include: ["test/native/**/*.test.ts"],
           testTimeout: 60_000,
         },
       },

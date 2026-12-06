@@ -3,55 +3,58 @@
 A code-only pipeline that turns a character specification into a native
 **Inochi2D INP2** puppet. No graphical editors are used at any stage.
 
-This is **step one**: the serialization spine. It takes a versioned character
-IR (layered PNG artwork) and writes a valid INP2 container, checked against the
-official Inochi2D reader. It does not make meshes, rigs or physics yet, so its
-output is not a usable character. See
-[docs/decisions](../docs/decisions/README.md) for the reasoning.
+**Current milestone: headless compiler foundation (Task 001).** A versioned
+character IR (layered PNG artwork) becomes a puppet plan. The **official
+Inochi2D SDK** then constructs the puppet, serializes it and writes it as INP2.
+The official runtime loads it back, and the pipeline checks the result. The
+rig is still one textured quad per layer: no deformation, parameters or physics yet.
 
-## Pinned format reference
+Docs: [architecture](../docs/factory/architecture.md) ·
+[INP2 investigation](../docs/factory/inp2-investigation.md) ·
+[native build](../docs/factory/native-build.md) ·
+[Three.js feasibility](../docs/factory/threejs-feasibility.md) ·
+[risks](../docs/factory/risks.md) ·
+[decisions](../docs/decisions/README.md)
+
+## Pinned
 
 | | |
 |---|---|
-| Format | INP2 only (`TRNSRTS2`). INP1 input is refused. |
-| SDK | Inochi2D/inochi2d@`08aa172c` ("v0.9.0", unreleased `main`) |
-| Oracle compiler | LDC 1.41.0 (sha256-pinned) |
+| Format | INP2 only (`TRNSRTS2`). INP1 input is refused by the TS decoder |
+| SDK | Inochi2D/inochi2d@`9cd0be6` (0.9 dev; newest commit whose full SDK compiles) + 3 bug-fix patches |
+| Compiler | LDC 1.43.0 (sha256-pinned), all D dependencies pinned by commit |
 
 ## Use
 
 ```sh
 cd factory
 npm ci
-npm test                    # unit tests (no D toolchain needed)
-npm run oracle:build        # builds the official reader from pinned sources (under a minute on Linux x86_64)
-npm run test:runtime        # runtime loading tests against the official reader
+npm test                  # unit tests, no native toolchain needed
+npm run native:build      # builds the official SDK bridge (Linux x86_64, ~15 s after downloads)
+npm run test:native       # serialization + loading tests on the official SDK
 
 npx tsx src/cli.ts compile test/fixtures/characters/minimal/character.json --out out
 ```
 
-`compile` writes `out/<id>.inp2` and `out/<id>.build-report.json`, plus
-`out/<id>.diagnostics.json` when a stage fails. Exit codes: `0` ok, `1` a stage
-failed, `3` built but loads only in the patched official reader
-([ADR-0003](../docs/decisions/0003-official-inp2-reader-defects.md)), `64` usage.
+Outputs in `out/`: `<id>.inp2`, `<id>.plan.json`, `<id>.textures/`,
+`<id>.build-report.json`, `<id>.runtime-load.json`, or `<id>.diagnostics.json`
+when a stage fails.
 
-## Layout
+Exit codes: `0` loads in the unmodified pinned SDK; `3` loads only in the
+patched pinned SDK (currently always, see
+[ADR-0006](../docs/decisions/0006-pinned-sdk-defects-and-patches.md)); `1` a
+stage failed; `64` usage.
 
-| Path | What |
+## Stages
+
+`read-ir → validate-ir → load-artwork → build-plan → native-build → verify-stream → runtime-load → upstream-check`
+
+| Stage | Checks |
 |---|---|
-| `schemas/character-ir/0.1.0.schema.json` | Versioned character IR |
-| `src/inp2/` | INP2 DataNode model, encoder, strict decoder, CRC-32 |
-| `src/puppet/fields.ts` | Every field we may emit, with the official source line that defines it |
-| `src/puppet/container.ts` | Builds the `INP_SECT` / `TEX_SECT` root |
-| `src/pipeline/compile.ts` | IR → INP2 stages, build reports, diagnostics |
-| `src/runtime/oracle.ts` | Runs the official reader and compares its result |
-| `oracle/` | Pinned sources, build script and local patch for the official reader |
-| `test/unit`, `test/runtime` | Tests for every stage |
-| `test/fixtures/official-writer` | Streams written by the official writer (golden bytes) |
-
-## Rules this package enforces
-
-- Fields: `unregisteredFields()` fails the build on any key not in `FIELD_REGISTRY`.
-- No silent downgrades: unknown IR versions, over-long keys, bare JS numbers and
-  oversized containers throw instead of being coerced or truncated.
-- Reproducible: artwork is checked by sha256, and reports have no timestamps or absolute paths.
-- Diagnostics: every failed stage writes `<id>.diagnostics.json`.
+| validate-ir | JSON Schema 0.1.0, unique layer ids, no other IR versions |
+| load-artwork | file inside the IR folder, sha256 matches, valid PNG, fits the canvas |
+| build-plan | plan matches schema 0.1.0, indices/parents/textures in range |
+| native-build | official SDK constructs, `Puppet.serialize`, `writeINP` |
+| verify-stream | strict TS decoder accepts it; root is `INP_SECT`,`TEX_SECT`; TEX_SECT holds exactly the input PNGs |
+| runtime-load | official `Puppet.fromStream` (patched): node tree, names, types, transforms, zsort, meshes, texture sizes match the plan; re-serialized payload equals the written one except the documented losses |
+| upstream-check | what the unpatched SDK does (recorded, not fatal) |

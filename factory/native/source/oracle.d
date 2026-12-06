@@ -1,19 +1,7 @@
 /**
-    INP2 reference oracle for Inochi Factory.
-
-    This program links ONLY the official `inochi2d:inp` sub-package at the
-    commit pinned in ../pins.env and uses its reader and writer unchanged
-    (or, in the "patched" build, with the patches in ../patches applied).
-
-    Modes:
-        inp2-oracle read <file>
-            Reads <file> with the official `readINP` and prints a canonical
-            JSON dump of the resulting DataNode tree on stdout.
-            Exit code 0 on success, 2 when the official reader reports an error.
-
-        inp2-oracle golden <outdir>
-            Writes the golden fixture streams with the official `writeINP`
-            (INP2) so the TypeScript encoder can be compared byte for byte.
+    Raw INP2 stream tools built on the official `inochi2d:inp` package:
+    a canonical dump of what the official reader returns, and golden streams
+    written by the official writer.
 
     The canonical dump format is shared with factory/src/inp2/canonical.ts:
         nil        -> null
@@ -26,7 +14,7 @@
         array      -> [ ... ]
         object     -> {"$object": [["key", value], ...]}   (order preserved)
 */
-module app;
+module oracle;
 
 import std.stdio;
 import std.file;
@@ -162,39 +150,36 @@ DataNode goldenCase(string name) {
 
 immutable string[] GOLDEN_CASES = ["scalars", "blob", "nested", "bool", "nil", "unicode"];
 
-int main(string[] args) {
-    if (args.length == 3 && args[1] == "golden") {
-        mkdirRecurse(args[2]);
-        foreach (name; GOLDEN_CASES) {
-            DataNode node = goldenCase(name);
-            std.file.write(args[2] ~ "/" ~ name ~ ".inp2", writeOfficial(node));
-        }
-        return 0;
+/// `dump <file>`: read with the official readINP and print the canonical tree.
+int cmdDump(string path) {
+    ubyte[] raw = cast(ubyte[]) std.file.read(path);
+
+    // MemoryStream takes ownership and frees with numem, so hand it numem memory.
+    ubyte[] data = nu_malloca!ubyte(raw.length);
+    data[] = raw[];
+    auto ms = new MemoryStream(data);
+
+    auto fmt = detectFormat(ms);
+    auto res = readINP(ms);
+    if (!res) {
+        stderr.writeln("official reader error: ", res.error);
+        return 2;
     }
+    auto node = res.get();
+    Appender!string o;
+    o ~= format(`{"format":%d,"root":`, cast(uint) fmt);
+    dump(o, node);
+    o ~= "}";
+    writeln(o[]);
+    return 0;
+}
 
-    if (args.length == 3 && args[1] == "read") {
-        ubyte[] raw = cast(ubyte[]) std.file.read(args[2]);
-
-        // MemoryStream takes ownership and frees with numem, so hand it numem memory.
-        ubyte[] data = nu_malloca!ubyte(raw.length);
-        data[] = raw[];
-        auto ms = new MemoryStream(data);
-
-        auto fmt = detectFormat(ms);
-        auto res = readINP(ms);
-        if (!res) {
-            stderr.writeln("official reader error: ", res.error);
-            return 2;
-        }
-        auto node = res.get();
-        Appender!string o;
-        o ~= format(`{"format":%d,"root":`, cast(uint) fmt);
-        dump(o, node);
-        o ~= "}";
-        writeln(o[]);
-        return 0;
+/// `golden <outdir>`: write the golden streams with the official writer.
+int cmdGolden(string outDir) {
+    mkdirRecurse(outDir);
+    foreach (name; GOLDEN_CASES) {
+        DataNode node = goldenCase(name);
+        std.file.write(outDir ~ "/" ~ name ~ ".inp2", writeOfficial(node));
     }
-
-    stderr.writeln("usage: inp2-oracle read <file> | inp2-oracle golden <outdir>");
-    return 64;
+    return 0;
 }

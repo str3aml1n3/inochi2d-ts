@@ -1,22 +1,25 @@
 #!/usr/bin/env bash
-# Builds the INP2 reference oracle from the pinned official Inochi2D sources.
+# Builds the factory's native bridge (inochi-bridge) against the pinned official
+# Inochi2D SDK. Native build dependencies: git, curl, tar/xz, a C toolchain
+# linker (cc), and LDC + dub (installed by --install-ldc on Linux x86_64).
 #
 # Produces two binaries in $WORK/bin:
-#   inp2-oracle-pristine  official inochi2d:inp exactly at the pinned commit
-#   inp2-oracle-patched   the same, with factory/oracle/patches/*.patch applied
+#   inochi-bridge-pristine  official SDK exactly at the pinned commit
+#   inochi-bridge-patched   the same, with factory/native/patches/*.patch applied
+#                           (INP2 reader fixes, see docs/decisions/0003)
 #
-# Usage:  factory/oracle/build.sh [--install-ldc]
-#   --install-ldc   download the pinned LDC release (sha256-verified) into $WORK/ldc
+# Usage:  factory/native/build.sh [--install-ldc]
+#   --install-ldc   download the pinned LDC release (sha256-verified) into $WORK/ldc-<version>
 #                   instead of using ldc2/dub from PATH.
 #
 # Environment:
-#   INP2_ORACLE_WORK  work directory (default: factory/oracle/.work)
+#   INOCHI_NATIVE_WORK  work directory (default: factory/native/.work)
 #
 # Only GitHub/GitLab git fetches are used; code.dlang.org is never contacted.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-WORK="${INP2_ORACLE_WORK:-$HERE/.work}"
+WORK="${INOCHI_NATIVE_WORK:-$HERE/.work}"
 # shellcheck source=pins.env
 source "$HERE/pins.env"
 
@@ -27,16 +30,16 @@ if [[ "${1:-}" == "--install-ldc" ]]; then
     echo "--install-ldc only supports Linux x86_64; install LDC $LDC_VERSION yourself." >&2
     exit 1
   fi
-  if [[ ! -x "$WORK/ldc/bin/ldc2" ]]; then
+  if [[ ! -x "$WORK/ldc-$LDC_VERSION/bin/ldc2" ]]; then
     tarball="$WORK/ldc.tar.xz"
     curl -fsSL -o "$tarball" \
       "https://github.com/ldc-developers/ldc/releases/download/v$LDC_VERSION/ldc2-$LDC_VERSION-linux-x86_64.tar.xz"
     echo "$LDC_SHA256_LINUX_X86_64  $tarball" | sha256sum -c -
-    mkdir -p "$WORK/ldc"
-    tar -xf "$tarball" -C "$WORK/ldc" --strip-components=1
+    mkdir -p "$WORK/ldc-$LDC_VERSION"
+    tar -xf "$tarball" -C "$WORK/ldc-$LDC_VERSION" --strip-components=1
     rm -f "$tarball"
   fi
-  export PATH="$WORK/ldc/bin:$PATH"
+  export PATH="$WORK/ldc-$LDC_VERSION/bin:$PATH"
 fi
 
 command -v ldc2 >/dev/null || { echo "ldc2 not found (try --install-ldc)" >&2; exit 1; }
@@ -69,19 +72,14 @@ for p in "$HERE"/patches/*.patch; do
   git -C "$WORK/sdk-patched" apply "$p"
 done
 
-selections() { # sdk_dir
-  local sdk="$1"
-  printf '{\n  "fileVersion": 1,\n  "versions": {\n'
-  printf '    "inochi2d": {"path": "%s"},\n' "$sdk"
-  local first=1
-  for nv in $DEP_VERSIONS; do
-    local n="${nv%%=*}"
-    [[ $first == 1 ]] || printf ',\n'
-    first=0
-    printf '    "%s": {"path": "%s"}' "$n" "$WORK/src/$n"
-  done
-  printf '\n  }\n}\n'
-}
+# Register the pinned checkouts in a private dub home, so dub resolves only
+# these exact sources and never reads or writes the user's ~/.dub.
+export DUB_HOME="$WORK/dub-home"
+rm -rf "$DUB_HOME"
+mkdir -p "$DUB_HOME"
+for nv in $DEP_VERSIONS; do
+  dub add-local "$WORK/src/${nv%%=*}" "${nv#*=}" >/dev/null
+done
 
 build_variant() { # variant sdk_dir
   local variant="$1" sdk="$2" dir="$WORK/build-$1"
@@ -89,17 +87,17 @@ build_variant() { # variant sdk_dir
   mkdir -p "$dir"
   cp -r "$HERE/source" "$dir/source"
   cat >"$dir/dub.sdl" <<EOF
-name "inp2-oracle"
+name "inochi-bridge"
 targetType "executable"
 targetPath "$WORK/bin"
-targetName "inp2-oracle-$variant"
-dependency "inochi2d:inp" path="$sdk"
+targetName "inochi-bridge-$variant"
+dependency "inochi2d" path="$sdk"
+subConfiguration "inochi2d" "static"
 EOF
-  selections "$sdk" >"$dir/dub.selections.json"
   (cd "$dir" && dub build -q --compiler=ldc2 --skip-registry=all)
 }
 
 build_variant pristine "$WORK/src/inochi2d"
 build_variant patched "$WORK/sdk-patched"
 
-echo "built: $WORK/bin/inp2-oracle-pristine $WORK/bin/inp2-oracle-patched"
+echo "built: $WORK/bin/inochi-bridge-pristine $WORK/bin/inochi-bridge-patched"

@@ -1,6 +1,6 @@
 # 0001. Pin the Inochi2D SDK to a commit and target INP2 only
 
-Status: Accepted (2026-12-05)
+Status: Superseded by 0005 (pin and SDK integration) (2026-12-06). Accepted 2026-12-05.
 
 ## Context
 

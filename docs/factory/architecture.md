@@ -1,0 +1,67 @@
+# Architecture
+
+Status: Task 001 foundation (2026-12-06). Decisions: [ADR-0005](../decisions/0005-reuse-official-sdk-headless.md), [ADR-0006](../decisions/0006-pinned-sdk-defects-and-patches.md).
+
+## Principle
+
+TypeScript decides **what** to build; the official Inochi2D SDK builds,
+serializes and loads it. No component outside the SDK writes INP2 payload
+fields, and no step needs a graphical editor.
+
+## Data flow
+
+```
+character.json (IR 0.1.0) + layer PNGs
+        │  read-ir, validate-ir, load-artwork            [TypeScript]
+        ▼
+<id>.plan.json (puppet plan 0.1.0) + <id>.textures/*.png
+        │  build-plan                                     [TypeScript, pure function]
+        ▼
+inochi-bridge-patched build                               [D, official SDK @9cd0be6]
+  Puppet / Node / Part / MeshData / Texture  (official classes)
+  Puppet.serialize                           (official payload serializer)
+  + TEX_SECT {encoding, data}                (matches Puppet.loadTextures)
+  writeINP(…, inp2)                          (official INP2 writer)
+        ▼
+<id>.inp2
+        │  verify-stream: strict TS decoder, TEX_SECT == input PNGs
+        │  runtime-load: Puppet.fromStream (patched SDK), structure + round trip
+        │  upstream-check: Puppet.fromStream (unpatched SDK), recorded
+        ▼
+<id>.build-report.json, <id>.runtime-load.json, or <id>.diagnostics.json
+```
+
+## Components
+
+| Path | Language | Role |
+|---|---|---|
+| `factory/schemas/character-ir/0.1.0` | JSON Schema | Character description: canvas, layered artwork with roles and sha256 |
+| `factory/schemas/puppet-plan/0.1.0` | JSON Schema | Which SDK objects to construct: nodes, parts, meshes, textures, transforms |
+| `factory/src/ir`, `src/plan` | TS | IR validation, IR → plan (current rig: one textured quad per layer) |
+| `factory/src/pipeline/compile.ts` | TS | Stage runner, reports, diagnostics |
+| `factory/src/native/bridge.ts` | TS | Runs the native bridge |
+| `factory/src/inp2` | TS | Strict INP2 **decoder** and canonical view (verification, future browser reader). No encoder. |
+| `factory/native` | D | `inochi-bridge`: `build`, `inspect`, `dump`, `golden` on the pinned official SDK |
+| `factory/native/patches` | diff | 3 bug fixes applied to the local SDK build (ADR-0006) |
+| `lib/` | TS | Original 2023 three.js INP1 loader, unchanged |
+
+## Independence of concerns (requirement 6)
+
+- **Artwork**: IR layers reference PNGs by path and sha256. Nothing downstream
+  edits pixels. Any image-generation provider only needs to produce PNGs and an IR.
+- **Geometry**: produced in `plan/from-ir.ts` (quads for now). Future mesh
+  generation replaces that function and leaves the format alone.
+- **Rigging**: future plan versions add deformers, parameters and physics as
+  SDK objects to construct.
+- **Serialization**: entirely in the SDK, plus TEX_SECT in `compiler.d`.
+
+## Determinism
+
+Same IR and PNGs give byte-identical `.inp2`, plan, report and runtime summary
+(tested across output directories). Reports carry no timestamps or absolute
+paths. Node GUIDs come from the SDK's seeded generator in construction order.
+
+## Exit codes
+
+`0` loads in the unmodified pinned SDK, `3` loads only in the patched pinned
+SDK (currently always), `1` a stage failed, `64` usage.

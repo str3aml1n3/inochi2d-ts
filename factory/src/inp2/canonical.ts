@@ -1,6 +1,6 @@
 /**
  * Canonical JSON view of a DataNode tree. Must match the dump format printed
- * by the official oracle (factory/oracle/source/app.d) so the two can be
+ * by the native bridge (factory/native/source/oracle.d) so the two can be
  * compared structurally in runtime loading tests.
  */
 import { crc32 } from "./crc32.js";

@@ -1,8 +1,8 @@
 /**
  * INP2 stream constants.
  *
- * Source of truth (pinned, see docs/decisions/0001-pin-inochi2d-sdk-and-target-inp2.md):
- *   Inochi2D/inochi2d@08aa172c65b2f908aa8393301ce6fa85415da4d7
+ * Source of truth (pinned, see docs/decisions/0005-reuse-official-sdk-headless.md):
+ *   Inochi2D/inochi2d@9cd0be6c5c520e937a2065fff39bed1e5979aabd (format files identical at main 08aa172)
  *   - tech-docs/inp2.md
  *   - modules/inp/source/inp/format/inp2/package.d
  *
@@ -12,7 +12,7 @@
 /** `INP2_MAGIC` ("Trans Rights 2: Electric Boogaloo"). */
 export const INP2_MAGIC = "TRNSRTS2";
 
-/** `INP1_MAGIC`. Only used to refuse INP1 input explicitly; INP1 is never produced. */
+/** `INP1_MAGIC`. Only used to refuse INP1 input explicitly; The factory never produces INP1. */
 export const INP1_MAGIC = "TRNSRTS\0";
 
 export const TAG_MASK = 0x000000ff;

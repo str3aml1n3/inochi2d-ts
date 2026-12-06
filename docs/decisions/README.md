@@ -5,7 +5,9 @@ A decision is changed by adding a new record that supersedes the old one, not by
 
 | # | Decision | Status |
 |---|----------|--------|
-| [0001](0001-pin-inochi2d-sdk-and-target-inp2.md) | Pin the Inochi2D SDK to a commit and target INP2 only | Accepted |
-| [0002](0002-step-one-scope.md) | Step one scope and repository layout | Accepted |
-| [0003](0003-official-inp2-reader-defects.md) | How runtime loading is tested while the official INP2 reader has defects | Accepted |
+| [0001](0001-pin-inochi2d-sdk-and-target-inp2.md) | Pin the Inochi2D SDK to a commit and target INP2 only | Superseded by 0005 |
+| [0002](0002-step-one-scope.md) | Step one scope and repository layout | Superseded by 0005 |
+| [0003](0003-official-inp2-reader-defects.md) | How runtime loading is tested while the official INP2 reader has defects | Superseded by 0006 |
 | [0004](0004-spec-vs-implementation-divergences.md) | Follow the official implementation where it disagrees with the INP2 docs | Accepted |
+| [0005](0005-reuse-official-sdk-headless.md) | Build puppets headlessly with the official SDK; no custom INP2 serializer | Accepted |
+| [0006](0006-pinned-sdk-defects-and-patches.md) | Defects in the pinned SDK, the local patches, and what "loads" means | Accepted |

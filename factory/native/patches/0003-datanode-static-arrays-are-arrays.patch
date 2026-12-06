@@ -1,0 +1,13 @@
+diff --git a/modules/inp/source/inp/format/node.d b/modules/inp/source/inp/format/node.d
+index 5121153..7d248d2 100644
+--- a/modules/inp/source/inp/format/node.d
++++ b/modules/inp/source/inp/format/node.d
+@@ -45,7 +45,7 @@ template dataNodeTypeOf(T) {
+         enum dataNodeTypeOf = DataNodeType.blob_;
+     } else static if (is(T : string)) {
+         enum dataNodeTypeOf = DataNodeType.string_;
+-    } else static if (is(T == U[], U)) {
++    } else static if (is(T == U[], U) || __traits(isStaticArray, T)) {
+         enum dataNodeTypeOf = DataNodeType.array_;
+     } else static if (is(T == class) || is(T == struct)) {
+         enum dataNodeTypeOf = DataNodeType.object_;

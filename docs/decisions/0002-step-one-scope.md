@@ -1,6 +1,6 @@
 # 0002. Step one scope and repository layout
 
-Status: Accepted (2026-12-05)
+Status: Superseded by 0005 (the custom INP2 writer and field registry were removed) (2026-12-06). Accepted 2026-12-05.
 
 ## Context
 

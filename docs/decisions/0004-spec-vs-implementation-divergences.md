@@ -32,3 +32,7 @@ disagree with the official code in two places:
 
 - If upstream "fixes" `nu_alignup` or the docs win, the format changes silently
   for anyone not pinned. The golden byte tests will catch it on the next pin bump.
+
+Note (2026-12-06): since 0005 the official writer produces every byte, and
+TEX_SECT entries are built in `factory/native/source/compiler.d`. The rules
+above still apply there and in the strict decoder.

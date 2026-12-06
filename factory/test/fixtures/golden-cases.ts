@@ -1,7 +1,7 @@
 /**
- * Mirrors goldenCase() in factory/oracle/source/app.d. The .inp2 files in
- * ./official-writer were produced by the OFFICIAL writer at the pinned commit:
- *   factory/oracle/.work/bin/inp2-oracle-pristine golden test/fixtures/official-writer
+ * Expected trees for the streams in ./official-writer, which were written by
+ * the OFFICIAL INP2 writer (factory/native: `inochi-bridge-pristine golden`).
+ * Mirrors goldenCase() in factory/native/source/oracle.d.
  */
 import { DataObject, f32, i32, obj, u32, type DataNode } from "../../src/inp2/index.js";
 

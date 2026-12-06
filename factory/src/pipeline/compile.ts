@@ -1,29 +1,41 @@
 /**
- * Step-one pipeline: character IR (0.1.0) -> native INP2 puppet container.
+ * Headless compiler pipeline: character IR (0.1.0) -> native INP2 puppet.
  *
- * Stages, each recorded in the build report:
- *   read-ir -> validate-ir -> load-artwork -> serialize-inp2 -> self-verify -> runtime-load
+ *   read-ir -> validate-ir -> load-artwork -> build-plan -> native-build
+ *     -> verify-stream -> runtime-load -> upstream-check
  *
- * Every failed stage writes <name>.diagnostics.json next to the outputs.
- * Reports contain no timestamps or absolute paths, so identical inputs give
- * byte-identical outputs (requirement 7).
+ * Construction, serialization and loading all happen in the official
+ * Inochi2D SDK (factory/native, see docs/decisions/0005). TypeScript only
+ * validates inputs, plans which SDK objects to build, and checks the result.
+ *
+ * Every failed stage writes <id>.diagnostics.json. Reports contain no
+ * timestamps or absolute paths, so identical inputs give identical outputs.
  */
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { copyFileSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { decodeINP2, encodeINP2, toCanonical } from "../inp2/index.js";
+import { decodeINP2, toCanonical, type Canonical, DataObject } from "../inp2/index.js";
 import { IR_SCHEMA_PATH, validateIR, type IRIssue } from "../ir/validate.js";
 import { IR_VERSION, type CharacterIR } from "../ir/types.js";
-import { buildPuppetContainer, unregisteredFields } from "../puppet/container.js";
-import { SDK_PIN } from "../puppet/fields.js";
-import { runtimeLoad, type OracleBinaries, type RuntimeLoadReport } from "../runtime/oracle.js";
+import { bridgeBuild, bridgeDump, bridgeInspect, sdkPin, type Bridge, type InspectedNode, type Inspection } from "../native/bridge.js";
+import { planFromIR } from "../plan/from-ir.js";
+import { PLAN_VERSION, type PuppetPlan } from "../plan/types.js";
+import { PLAN_SCHEMA_PATH, planProblems } from "../plan/validate.js";
 import { sha256Hex } from "../util/hash.js";
 import { readPngInfo } from "../util/png.js";
 
-export const FACTORY_VERSION = "0.1.0";
+export const FACTORY_VERSION = "0.2.0";
 
-export type StageName = "read-ir" | "validate-ir" | "load-artwork" | "serialize-inp2" | "self-verify" | "runtime-load";
-export type StageStatus = "pass" | "fail" | "not-run" | "blocked-by-upstream-defect";
+export type StageName =
+  | "read-ir"
+  | "validate-ir"
+  | "load-artwork"
+  | "build-plan"
+  | "native-build"
+  | "verify-stream"
+  | "runtime-load"
+  | "upstream-check";
+export type StageStatus = "pass" | "fail" | "known-upstream-defects";
 
 export interface StageRecord {
   stage: StageName;
@@ -31,38 +43,48 @@ export interface StageRecord {
   detail?: unknown;
 }
 
+/**
+ * Fields the pinned SDK writes but does not read back (docs/decisions/0006).
+ * The round-trip check tolerates exactly these differences and nothing else.
+ */
+export const KNOWN_ROUNDTRIP_LOSSES: RegExp[] = [
+  /^\.properties\.physicsPixelsPerMeter$/, // written as physicsPixelsPerMeter, read as pixelsPerMeter
+  /^\.properties\.physicsGravity$/, // written as physicsGravity, read as gravity
+  /^\.nodes(\.children\[\d+\])*\.guid$/, // written by GUID.toString, not parsed back by GUID(string)
+];
+
 export interface BuildReport {
   factoryVersion: string;
   irVersion: string;
-  irSchemaSha256: string;
-  sdk: typeof SDK_PIN;
+  planVersion: string;
+  schemas: { ir: string; plan: string };
+  sdk: ReturnType<typeof sdkPin>;
   inputs: { ir: { sha256: string }; artwork: { layer: string; path: string; sha256: string; width: number; height: number }[] };
-  output?: { file: string; bytes: number; sha256: string; textures: number };
+  outputs?: { puppet: { file: string; bytes: number; sha256: string }; plan: { file: string; sha256: string } };
   stages: StageRecord[];
-  runtimeLoad?: RuntimeLoadReport;
 }
 
 export interface CompileOptions {
   outDir: string;
-  /** When given, the runtime-load stage runs against the official oracle. */
-  oracle?: OracleBinaries | null;
+  bridge: Bridge | null;
 }
 
 export interface CompileResult {
   ok: boolean;
-  /** pass | fail | blocked-by-upstream-defect | not-run */
-  runtimeStatus: StageStatus;
   report: BuildReport;
   puppetPath?: string;
   reportPath: string;
+  runtimePath?: string;
   diagnosticsPath?: string;
+  /** true when the unmodified pinned SDK cannot load the output (see ADR-0006). */
+  needsPatchedSdk: boolean;
 }
 
 class StageFailure extends Error {
   constructor(
     readonly stage: StageName,
     message: string,
-    readonly issues: IRIssue[] = [],
+    readonly issues: unknown[] = [],
   ) {
     super(message);
   }
@@ -70,10 +92,17 @@ class StageFailure extends Error {
 
 const stableJson = (v: unknown): string => `${JSON.stringify(v, null, 2)}\n`;
 
-function loadArtwork(ir: CharacterIR, irDir: string): { bytes: Uint8Array[]; records: BuildReport["inputs"]["artwork"] } {
+interface LoadedArtwork {
+  file: string;
+  width: number;
+  height: number;
+  sha256: string;
+  bytes: Uint8Array;
+}
+
+function loadArtwork(ir: CharacterIR, irDir: string): LoadedArtwork[] {
   const root = realpathSync(irDir);
-  const bytes: Uint8Array[] = [];
-  const records: BuildReport["inputs"]["artwork"] = [];
+  const out: LoadedArtwork[] = [];
   const issues: IRIssue[] = [];
   ir.layers.forEach((layer, i) => {
     const at = `/layers/${i}/artwork`;
@@ -88,15 +117,15 @@ function loadArtwork(ir: CharacterIR, irDir: string): { bytes: Uint8Array[]; rec
       issues.push({ path: `${at}/path`, message: "artwork resolves outside the IR directory" });
       return;
     }
-    const data = new Uint8Array(readFileSync(file));
-    const sha = sha256Hex(data);
+    const bytes = new Uint8Array(readFileSync(file));
+    const sha = sha256Hex(bytes);
     if (sha !== layer.artwork.sha256) {
       issues.push({ path: `${at}/sha256`, message: `sha256 mismatch: IR says ${layer.artwork.sha256}, file is ${sha}` });
       return;
     }
     let info;
     try {
-      info = readPngInfo(data);
+      info = readPngInfo(bytes);
     } catch (e) {
       issues.push({ path: `${at}/path`, message: `invalid PNG: ${(e as Error).message}` });
       return;
@@ -109,11 +138,69 @@ function loadArtwork(ir: CharacterIR, irDir: string): { bytes: Uint8Array[]; rec
       });
       return;
     }
-    bytes.push(data);
-    records.push({ layer: layer.id, path: layer.artwork.path, sha256: sha, width: info.width, height: info.height });
+    out.push({ file, width: info.width, height: info.height, sha256: sha, bytes });
   });
   if (issues.length) throw new StageFailure("load-artwork", `${issues.length} artwork problem(s)`, issues);
-  return { bytes, records };
+  return out;
+}
+
+/** Paths (".a.b[0].c") where two canonical trees differ. */
+export function canonicalDiff(a: Canonical, b: Canonical, path = ""): string[] {
+  const isObj = (x: Canonical): x is { $object: [string, Canonical][] } => typeof x === "object" && x !== null && "$object" in x;
+  if (isObj(a) && isObj(b)) {
+    const out: string[] = [];
+    const bm = new Map(b.$object);
+    const keysA = a.$object.map(([k]) => k);
+    const keysB = b.$object.map(([k]) => k);
+    for (const k of keysA) if (!bm.has(k)) out.push(`${path}.${k}`);
+    for (const k of keysB) if (!keysA.includes(k)) out.push(`${path}.${k}`);
+    for (const [k, v] of a.$object) if (bm.has(k)) out.push(...canonicalDiff(v, bm.get(k)!, `${path}.${k}`));
+    return out;
+  }
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) return [path];
+    return a.flatMap((v, i) => canonicalDiff(v, b[i]!, `${path}[${i}]`));
+  }
+  return isDeepStrictEqual(a, b) ? [] : [path];
+}
+
+/** Compares what the official runtime constructed against the plan. Returns mismatches. */
+function structureMismatches(plan: PuppetPlan, art: LoadedArtwork[], ins: Inspection): string[] {
+  const problems: string[] = [];
+  if (ins.name !== plan.puppet.name) problems.push(`puppet name ${JSON.stringify(ins.name)} != ${JSON.stringify(plan.puppet.name)}`);
+  if (ins.textures.length !== art.length) problems.push(`${ins.textures.length} textures loaded, expected ${art.length}`);
+  art.forEach((a, i) => {
+    const t = ins.textures[i];
+    if (!t || t.width !== a.width || t.height !== a.height) problems.push(`texture ${i} is ${t ? `${t.width}x${t.height}` : "missing"}, expected ${a.width}x${a.height}`);
+  });
+
+  // Flatten the runtime tree in plan order (depth-first, children in order).
+  const flat: { node: InspectedNode; parent: InspectedNode | null }[] = [];
+  const walk = (n: InspectedNode, parent: InspectedNode | null) => {
+    flat.push({ node: n, parent });
+    n.children.forEach((c) => walk(c, n));
+  };
+  ins.root.children.forEach((c) => walk(c, ins.root));
+  if (flat.length !== plan.nodes.length) problems.push(`${flat.length} nodes loaded, expected ${plan.nodes.length}`);
+  const close = (a: number, b: number) => Math.abs(a - b) <= 1e-4;
+  plan.nodes.forEach((p, i) => {
+    const got = flat[i];
+    if (!got) return;
+    const where = `node ${i} (${p.name})`;
+    if (got.node.type !== p.type) problems.push(`${where}: type ${got.node.type}`);
+    if (got.node.name !== p.name) problems.push(`${where}: name ${JSON.stringify(got.node.name)}`);
+    const expectedParent = p.parent === undefined ? ins.root : flat[p.parent]?.node;
+    if (got.parent !== expectedParent) problems.push(`${where}: wrong parent`);
+    const [tx, ty] = p.translation ?? [0, 0];
+    if (!close(got.node.translation[0], tx) || !close(got.node.translation[1], ty)) problems.push(`${where}: translation ${got.node.translation.join(",")}`);
+    if (p.type === "Part") {
+      if (got.node.zsort !== p.zsort) problems.push(`${where}: zsort ${got.node.zsort}`);
+      if (got.node.mesh?.vertices !== p.mesh.vertices.length / 2 || got.node.mesh?.triangles !== p.mesh.indices.length / 3)
+        problems.push(`${where}: mesh ${JSON.stringify(got.node.mesh)}`);
+      if (!isDeepStrictEqual(got.node.textureSlots, p.textures)) problems.push(`${where}: texture slots ${JSON.stringify(got.node.textureSlots)}`);
+    }
+  });
+  return problems;
 }
 
 export function compileCharacter(irPath: string, options: CompileOptions): CompileResult {
@@ -121,20 +208,22 @@ export function compileCharacter(irPath: string, options: CompileOptions): Compi
   const report: BuildReport = {
     factoryVersion: FACTORY_VERSION,
     irVersion: IR_VERSION,
-    irSchemaSha256: sha256Hex(readFileSync(IR_SCHEMA_PATH)),
-    sdk: SDK_PIN,
+    planVersion: PLAN_VERSION,
+    schemas: { ir: sha256Hex(readFileSync(IR_SCHEMA_PATH)), plan: sha256Hex(readFileSync(PLAN_SCHEMA_PATH)) },
+    sdk: sdkPin(),
     inputs: { ir: { sha256: "" }, artwork: [] },
     stages: [],
   };
   let name = basename(irPath).replace(/\.json$/, "");
-  const pass = (stage: StageName, detail?: unknown) => report.stages.push(detail === undefined ? { stage, status: "pass" } : { stage, status: "pass", detail });
+  let needsPatchedSdk = false;
+  const pass = (stage: StageName, detail?: unknown) =>
+    report.stages.push(detail === undefined ? { stage, status: "pass" } : { stage, status: "pass", detail });
 
   try {
     // read-ir
-    let irBytes: Buffer;
     let doc: unknown;
     try {
-      irBytes = readFileSync(irPath);
+      const irBytes = readFileSync(irPath);
       report.inputs.ir.sha256 = sha256Hex(irBytes);
       doc = JSON.parse(irBytes.toString("utf8"));
     } catch (e) {
@@ -151,60 +240,98 @@ export function compileCharacter(irPath: string, options: CompileOptions): Compi
 
     // load-artwork
     const art = loadArtwork(ir, dirname(irPath));
-    report.inputs.artwork = art.records;
-    pass("load-artwork", { layers: art.records.length });
+    report.inputs.artwork = art.map((a, i) => ({ layer: ir.layers[i]!.id, path: ir.layers[i]!.artwork.path, sha256: a.sha256, width: a.width, height: a.height }));
+    pass("load-artwork", { layers: art.length });
 
-    // serialize-inp2
-    const container = buildPuppetContainer({
-      name: ir.character.name,
-      textures: art.bytes.map((data) => ({ encoding: "PNG" as const, data })),
+    // build-plan: copy artwork next to the plan so outputs are self-contained.
+    const texDirName = `${name}.textures`;
+    const texDir = join(options.outDir, texDirName);
+    rmSync(texDir, { recursive: true, force: true });
+    mkdirSync(texDir, { recursive: true });
+    const texPaths = ir.layers.map((layer, i) => {
+      copyFileSync(art[i]!.file, join(texDir, `${layer.id}.png`));
+      return `${texDirName}/${layer.id}.png`;
     });
-    const unknown = unregisteredFields(container);
-    if (unknown.length) throw new StageFailure("serialize-inp2", `refusing to emit unregistered fields: ${unknown.join(", ")}`);
-    const bytes = encodeINP2(container);
+    const plan = planFromIR(ir, art, texPaths);
+    const problems = planProblems(plan);
+    if (problems.length) throw new StageFailure("build-plan", "generated plan is invalid", problems);
+    const planFile = `${name}.plan.json`;
+    const planPath = join(options.outDir, planFile);
+    const planText = stableJson(plan);
+    writeFileSync(planPath, planText);
+    pass("build-plan", { nodes: plan.nodes.length, textures: plan.textures.length });
+
+    // native-build: official SDK constructs, serializes (Puppet.serialize) and writes (writeINP).
+    if (!options.bridge) throw new StageFailure("native-build", "native bridge not built: run `npm run native:build`");
     const puppetFile = `${name}.inp2`;
     const puppetPath = join(options.outDir, puppetFile);
-    writeFileSync(puppetPath, bytes);
-    report.output = { file: puppetFile, bytes: bytes.length, sha256: sha256Hex(bytes), textures: art.bytes.length };
-    pass("serialize-inp2");
+    rmSync(puppetPath, { force: true });
+    const built = bridgeBuild(options.bridge.patched, planPath, puppetPath);
+    if (built.status !== 0) throw new StageFailure("native-build", `official SDK build failed: ${built.stderr}`);
+    const bytes = new Uint8Array(readFileSync(puppetPath));
+    report.outputs = {
+      puppet: { file: puppetFile, bytes: bytes.length, sha256: sha256Hex(bytes) },
+      plan: { file: planFile, sha256: sha256Hex(planText) },
+    };
+    pass("native-build");
 
-    // self-verify: strict re-decode and deterministic re-encode.
-    const expected = toCanonical(container);
-    let decoded;
+    // verify-stream: independent strict decoder; INP2 layout and textures intact.
+    let root;
     try {
-      decoded = decodeINP2(bytes);
+      root = decodeINP2(bytes);
     } catch (e) {
-      throw new StageFailure("self-verify", `strict decoder rejected our own output: ${(e as Error).message}`);
+      throw new StageFailure("verify-stream", `strict INP2 decoder rejected the official output: ${(e as Error).message}`);
     }
-    if (!isDeepStrictEqual(toCanonical(decoded), expected)) throw new StageFailure("self-verify", "decoded tree differs from the tree we encoded");
-    if (sha256Hex(encodeINP2(container)) !== report.output.sha256) throw new StageFailure("self-verify", "encoding is not deterministic");
-    pass("self-verify");
+    if (!(root instanceof DataObject) || !isDeepStrictEqual([...root.keys()], ["INP_SECT", "TEX_SECT"]))
+      throw new StageFailure("verify-stream", "root must be an object with INP_SECT then TEX_SECT");
+    const texSect = root.get("TEX_SECT");
+    const expectedTex = art.map((a) => ({ $object: [["encoding", { $u32: 0 }], ["data", toCanonical(a.bytes)]] }));
+    if (!isDeepStrictEqual(toCanonical(texSect ?? null), expectedTex)) throw new StageFailure("verify-stream", "TEX_SECT does not hold exactly the input PNGs");
+    pass("verify-stream");
 
-    // runtime-load
-    let runtimeStatus: StageStatus = "not-run";
-    if (options.oracle) {
-      const rl = runtimeLoad(puppetPath, expected, options.oracle);
-      report.runtimeLoad = rl;
-      runtimeStatus = rl.status;
-      report.stages.push({ stage: "runtime-load", status: rl.status });
-      if (rl.status === "fail") throw new StageFailure("runtime-load", "the official reader (even patched) does not load this puppet exactly");
-    } else {
-      report.stages.push({ stage: "runtime-load", status: "not-run", detail: "official oracle not available; run npm run oracle:build" });
-    }
+    // runtime-load: official Puppet.fromStream (patched SDK), structure + round trip.
+    const loaded = bridgeInspect(options.bridge.patched, puppetPath);
+    if (!loaded.ok) throw new StageFailure("runtime-load", `official runtime failed to load the puppet: ${loaded.error}`);
+    const runtimeFile = `${name}.runtime-load.json`;
+    const runtimePath = join(options.outDir, runtimeFile);
+    writeFileSync(runtimePath, stableJson(loaded.inspection));
+    const mismatches = structureMismatches(plan, art, loaded.inspection);
+    const written = bridgeDump(options.bridge.patched, puppetPath);
+    if (!written.ok) throw new StageFailure("runtime-load", `official reader failed: ${written.error}`);
+    const writtenPayload = (written.root as { $object: [string, Canonical][] }).$object.find(([k]) => k === "INP_SECT")?.[1] ?? null;
+    const reserialized = (loaded.inspection.reserialized as { $object: [string, Canonical][] }).$object.find(([k]) => k === "INP_SECT")?.[1] ?? null;
+    const diff = canonicalDiff(writtenPayload, reserialized);
+    const unexpected = diff.filter((p) => !KNOWN_ROUNDTRIP_LOSSES.some((re) => re.test(p)));
+    if (mismatches.length || unexpected.length || loaded.inspection.messages.some((m) => m.startsWith("error")))
+      throw new StageFailure("runtime-load", "official runtime loaded something different from the plan", [
+        ...mismatches,
+        ...unexpected.map((p) => `round trip changed ${p}`),
+        ...loaded.inspection.messages,
+      ]);
+    pass("runtime-load", { sdk: "patched", knownRoundTripLosses: diff });
+
+    // upstream-check: what the unmodified pinned SDK does with the same file.
+    const pristine = bridgeInspect(options.bridge.pristine, puppetPath);
+    const pristineOk = pristine.ok && structureMismatches(plan, art, pristine.inspection).length === 0;
+    needsPatchedSdk = !pristineOk;
+    report.stages.push({
+      stage: "upstream-check",
+      status: pristineOk ? "pass" : "known-upstream-defects",
+      detail: pristine.ok
+        ? { loaded: true, nodes: pristine.inspection.root.children.length, textures: pristine.inspection.textures.length }
+        : { loaded: false, error: pristine.error },
+    });
 
     const reportPath = join(options.outDir, `${name}.build-report.json`);
     writeFileSync(reportPath, stableJson(report));
-    return { ok: true, runtimeStatus, report, puppetPath, reportPath };
+    return { ok: true, report, puppetPath, reportPath, runtimePath, needsPatchedSdk };
   } catch (e) {
     if (!(e instanceof StageFailure)) throw e;
     report.stages.push({ stage: e.stage, status: "fail", detail: { message: e.message, issues: e.issues } });
     const reportPath = join(options.outDir, `${name}.build-report.json`);
     const diagnosticsPath = join(options.outDir, `${name}.diagnostics.json`);
     writeFileSync(reportPath, stableJson(report));
-    writeFileSync(
-      diagnosticsPath,
-      stableJson({ failedStage: e.stage, message: e.message, issues: e.issues, irFile: relative(options.outDir, irPath).split(sep).join("/"), report }),
-    );
-    return { ok: false, runtimeStatus: e.stage === "runtime-load" ? "fail" : "not-run", report, reportPath, diagnosticsPath };
+    writeFileSync(diagnosticsPath, stableJson({ failedStage: e.stage, message: e.message, issues: e.issues, report }));
+    return { ok: false, report, reportPath, diagnosticsPath, needsPatchedSdk };
   }
 }

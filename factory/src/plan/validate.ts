@@ -21,6 +21,13 @@ export function planProblems(plan: unknown): string[] {
     if (indices.some((x) => x >= vertices.length / 2)) problems.push(`/nodes/${i}/mesh has an index out of range`);
     if (n.textures.some((t) => t >= p.textures.length)) problems.push(`/nodes/${i}/textures references a missing texture`);
   });
+  const driven = new Map<number, number>();
+  p.nodes.forEach((n, i) => {
+    if (n.type !== "SimplePhysics") return;
+    if (!p.parameters?.[n.parameter]) problems.push(`/nodes/${i}/parameter references a missing parameter`);
+    else if (driven.has(n.parameter)) problems.push(`/nodes/${i}/parameter is already driven by node ${driven.get(n.parameter)}`);
+    driven.set(n.parameter, i);
+  });
   const names = new Set<string>();
   (p.parameters ?? []).forEach((param, i) => {
     const at = `/parameters/${i}`;

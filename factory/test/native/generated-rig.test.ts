@@ -8,8 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
-import { bridgePose, findBridge, type Bridge, type PosedPart } from "../../src/native/bridge.js";
-import { compileCharacter, type CompileResult, type PoseCheckDetail } from "../../src/pipeline/compile.js";
+import { bridgePose, bridgeSimulate, findBridge, type Bridge, type PosedPart } from "../../src/native/bridge.js";
+import { compileCharacter, type CompileResult, type PhysicsCheckDetail, type PoseCheckDetail } from "../../src/pipeline/compile.js";
 
 const CHIBI = fileURLToPath(new URL("../fixtures/characters/chibi/character.json", import.meta.url));
 const bridge = (): Bridge => {
@@ -56,6 +56,7 @@ describe("generated rig: chibi fixture", () => {
       "verify-stream:pass",
       "runtime-load:pass",
       "pose-check:pass",
+      "physics-check:pass",
       "upstream-check:known-upstream-defects",
     ]);
   });
@@ -67,6 +68,7 @@ describe("generated rig: chibi fixture", () => {
       ["Head Angle", head],
       ["Body Angle", ["Body", "Shirt", ...head]],
       ["Breath", ["Body", "Shirt", ...head]],
+      ["Hair Sway", ["Hair"]],
     ]);
   });
 
@@ -113,5 +115,26 @@ describe("generated rig: chibi fixture", () => {
     expect(centre(breathe.Head!)[1] - centre(rest.Head!)[1]).toBeCloseTo(-2.4, 2);
     const half = pose({ Breath: 0.5 });
     expect(centre(half.Head!)[1] - centre(rest.Head!)[1]).toBeCloseTo(-1.2, 2);
+  });
+
+  it("Hair Sway is driven by a pendulum: hair lags behind a head turn, then settles", () => {
+    const detail = (result.report.stages.find((s) => s.stage === "physics-check")?.detail as { drivers: PhysicsCheckDetail[] }).drivers;
+    expect(detail).toEqual([{ driver: "Hair Physics", parameter: "Hair Sway", input: "Head Angle", peak: expect.any(Number), final: 0 }]);
+    const sim = bridgeSimulate(bridge().patched, puppet, 240, 1 / 60, { "Head Angle": [1, 0] });
+    if (!sim.ok) throw new Error(sim.error);
+    const sway = sim.frames.map((f) => f.params["Hair Sway"]![0]);
+    // Head moves to +x, so the pendulum swings back toward -x: positive sway first.
+    expect(sway[1]).toBeGreaterThan(0.02);
+    expect(Math.abs(sway.at(-1)!)).toBeLessThan(0.002);
+    expect(sway.some((v) => v < 0)).toBe(true); // it overshoots: a real oscillation, not a ramp
+  });
+
+  it("a driven deformation is applied once per frame (patch 0011)", () => {
+    const sim = bridgeSimulate(bridge().patched, puppet, 20, 1 / 60, { "Head Angle": [1, 0] });
+    if (!sim.ok) throw new Error(sim.error);
+    const restX = sim.frames[0]!.parts.Hair![0];
+    // Hair 104x40, grid 3x1: bottom row shifts -0.5*104*sway, top row 0 -> centroid -26*sway.
+    // The head group adds 8.32 (0.08 x 104).
+    for (const f of sim.frames.slice(1)) expect(f.parts.Hair![0] - restX).toBeCloseTo(8.32 - 26 * f.params["Hair Sway"]![0], 3);
   });
 });

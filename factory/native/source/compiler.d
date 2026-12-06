@@ -16,10 +16,16 @@
         plus the canonical dump of the payload the SDK re-serializes.
 
     `pose <file.inp2> [<param>=<x>[,<y>] ...]`
-        Loads the file, sets parameter values, runs one `update`, and prints
-        each Part's deformed world-space vertices and transform offset.
+        Loads the file, sets parameter values, runs one `update` with physics
+        drivers off, and prints each Part's deformed world-space vertices and
+        transform offset.
 
-    The plan format is factory/schemas/puppet-plan/0.2.0.schema.json. It is
+    `simulate <file.inp2> <frames> <dt> [<param>=<x>[,<y>] ...]`
+        Runs the puppet over time with physics on: one frame at rest, then the
+        given values held as a step input. Prints parameter values and Part
+        centroids per frame.
+
+    The plan format is factory/schemas/puppet-plan/0.3.0.schema.json. It is
     read with the official inp JSON reader.
 */
 module compiler;
@@ -201,8 +207,8 @@ Parameter buildParameter(ref DataNode p, Node[] nodes, string where) {
 
 public int cmdBuild(string planPath, string outPath) {
     DataNode plan = readJsonFile(planPath);
-    if (req(plan, "planVersion", "plan").text != "0.2.0")
-        throw new Exception("unsupported planVersion " ~ plan["planVersion"].text.idup ~ " (supported: 0.2.0)");
+    if (req(plan, "planVersion", "plan").text != "0.3.0")
+        throw new Exception("unsupported planVersion " ~ plan["planVersion"].text.idup ~ " (supported: 0.3.0)");
     string baseDir = dirOf(planPath);
 
     Puppet puppet = nogc_new!Puppet();
@@ -228,6 +234,8 @@ public int cmdBuild(string planPath, string outPath) {
 
     // Nodes, in plan order. A node's parent must come before it.
     Node[] nodes;
+    static struct PhysicsLink { SimplePhysics node; int parameter; string where; }
+    PhysicsLink[] physicsLinks;
     foreach (i, ref n; req(plan, "nodes", "plan").array) {
         string where = format("nodes[%d]", i);
         Node parent = puppet.root;
@@ -266,6 +274,34 @@ public int cmdBuild(string planPath, string outPath) {
                     part.localZSort = inum(n["zsort"]);
                 node = part;
                 break;
+            case "SimplePhysics":
+                // Parameter is linked after parameters are built (below).
+                auto phys = nogc_new!SimplePhysics(parent);
+                string model = req(n, "model", where).text.idup;
+                if (model == "pendulum") phys.modelType = PhysicsModel.Pendulum;
+                else if (model == "spring_pendulum") phys.modelType = PhysicsModel.SpringPendulum;
+                else throw new Exception(where ~ ": unsupported physics model " ~ model);
+                string mapMode = req(n, "mapMode", where).text.idup;
+                switch (mapMode) {
+                    case "angle_length": phys.mapMode = ParamMapMode.AngleLength; break;
+                    case "length_angle": phys.mapMode = ParamMapMode.LengthAngle; break;
+                    case "xy": phys.mapMode = ParamMapMode.XY; break;
+                    case "yx": phys.mapMode = ParamMapMode.YX; break;
+                    default: throw new Exception(where ~ ": unsupported map mode " ~ mapMode);
+                }
+                phys.gravity = num(req(n, "gravity", where));
+                phys.length = num(req(n, "length", where));
+                phys.frequency = num(req(n, "frequency", where));
+                phys.angleDamping = num(req(n, "angleDamping", where));
+                phys.lengthDamping = num(req(n, "lengthDamping", where));
+                phys.outputScale = readVec2(req(n, "outputScale", where), where ~ ".outputScale");
+                ref DataNode lo = req(n, "localOnly", where);
+                if (!lo.isType(DataNodeType.boolean_))
+                    throw new Exception(where ~ ".localOnly: expected a boolean");
+                phys.localOnly = lo.tryCoerce!bool(false);
+                physicsLinks ~= PhysicsLink(phys, inum(req(n, "parameter", where)), where);
+                node = phys;
+                break;
             default:
                 throw new Exception(where ~ ": unsupported node type " ~ type);
         }
@@ -281,6 +317,11 @@ public int cmdBuild(string planPath, string outPath) {
     if (has(plan, "parameters")) {
         foreach (i, ref p; plan["parameters"].array)
             puppet.addParameter(buildParameter(p, nodes, format("parameters[%d]", i)));
+    }
+    foreach (link; physicsLinks) {
+        if (link.parameter < 0 || link.parameter >= puppet.parameters.length)
+            throw new Exception(link.where ~ ": parameter index out of range");
+        link.node.param = puppet.parameters[link.parameter];
     }
 
     // Payload via the official serializer.
@@ -316,6 +357,17 @@ void describeNode(ref Appender!string o, Node node, uint depth) {
     o ~= format(`,"depth":%d`, depth);
     auto t = node.localTransform.translation;
     o ~= format(`,"translation":[%.9g,%.9g]`, t.x, t.y);
+    if (auto phys = cast(SimplePhysics) node) {
+        o ~= `,"physics":{"parameter":`;
+        if (phys.param) jsonString(o, phys.param.name[]); else o ~= "null";
+        o ~= `,"model":`;
+        jsonString(o, cast(string) phys.modelType);
+        o ~= `,"mapMode":`;
+        jsonString(o, cast(string) phys.mapMode);
+        o ~= format(`,"gravity":%.9g,"length":%.9g,"frequency":%.9g,"angleDamping":%.9g,"lengthDamping":%.9g,"outputScale":[%.9g,%.9g],"localOnly":%s}`,
+            phys.gravity, phys.length, phys.frequency, phys.angleDamping, phys.lengthDamping,
+            phys.outputScale.x, phys.outputScale.y, phys.localOnly ? "true" : "false");
+    }
     if (auto part = cast(Part) node) {
         MeshData md = MeshData(part.mesh);
         o ~= format(`,"zsort":%.9g,"mesh":{"vertices":%d,"triangles":%d}`, part.localZSort, md.vertices.length, md.indices.length / 3);
@@ -433,11 +485,92 @@ public int cmdPose(string path, string[] assignments) {
         if (!found) throw new Exception("no parameter named " ~ name);
         found.value = v;
     }
+    // A static pose: physics drivers would overwrite the parameters they drive.
+    puppet.enableDrivers = false;
     puppet.update(1.0f / 60.0f);
     Appender!string o;
     o ~= `{"parts":[`;
     bool first = true;
     describeGeometry(o, puppet.root, first);
+    o ~= "]}";
+    writeln(o[]);
+    return 0;
+}
+
+vec2 parseValue(string val) {
+    import std.string : indexOf;
+    import std.conv : to;
+    auto comma = val.indexOf(',');
+    return comma < 0 ? vec2(val.to!float, 0) : vec2(val[0 .. comma].to!float, val[comma + 1 .. $].to!float);
+}
+
+Parameter findParam(Puppet puppet, string name) {
+    foreach (p; puppet.parameters)
+        if (p.name[] == name) return p;
+    throw new Exception("no parameter named " ~ name);
+}
+
+void centroids(ref Appender!string o, Node node, ref bool first) {
+    if (auto part = cast(Part) node) {
+        if (!first) o ~= ",";
+        first = false;
+        vec2 c = vec2(0, 0);
+        foreach (v; part.deformPoints) c = c + v;
+        if (part.deformPoints.length) c = c / cast(float) part.deformPoints.length;
+        jsonString(o, node.name[]);
+        o ~= format(`:[%.6g,%.6g]`, c.x, c.y);
+    }
+    foreach (child; node.children)
+        centroids(o, child, first);
+}
+
+/**
+    `simulate <file> <frames> <dt> [<param>=<x>[,<y>] ...]`: load, run one
+    update at rest (frame 0), then hold the given parameter values (a step
+    input) for `frames` more updates of `dt` seconds each. Prints, per frame,
+    every parameter's value (physics drivers write theirs) and every Part's
+    vertex centroid.
+*/
+public int cmdSimulate(string path, string framesArg, string dtArg, string[] assignments) {
+    import std.conv : to;
+    import std.string : lastIndexOf;
+    string error;
+    Puppet puppet = loadPuppet(path, error);
+    if (!puppet) {
+        stderr.writeln("error: load failed: ", error);
+        return 2;
+    }
+    int frames = framesArg.to!int;
+    float dt = dtArg.to!float;
+    Appender!string o;
+    o ~= `{"frames":[`;
+    foreach (f; 0 .. frames + 1) {
+        if (f == 1) {
+            foreach (a; assignments) {
+                auto eq = a.lastIndexOf('=');
+                if (eq < 0) throw new Exception("bad assignment " ~ a);
+                findParam(puppet, a[0 .. eq]).value = parseValue(a[eq + 1 .. $]);
+            }
+        }
+        // Inputs are held: set them again each frame (drivers may only write their own outputs).
+        if (f >= 1)
+            foreach (a; assignments) {
+                auto eq = a.lastIndexOf('=');
+                findParam(puppet, a[0 .. eq]).value = parseValue(a[eq + 1 .. $]);
+            }
+        puppet.update(dt);
+        if (f) o ~= ",";
+        o ~= `{"params":{`;
+        foreach (i, p; puppet.parameters) {
+            if (i) o ~= ",";
+            jsonString(o, p.name[]);
+            o ~= format(`:[%.6g,%.6g]`, p.value.x, p.value.y);
+        }
+        o ~= `},"parts":{`;
+        bool first = true;
+        centroids(o, puppet.root, first);
+        o ~= "}}";
+    }
     o ~= "]}";
     writeln(o[]);
     return 0;

@@ -8,9 +8,10 @@ character IR (layered PNG artwork) becomes a puppet plan. The **official
 Inochi2D SDK** then constructs the puppet, serializes it and writes it as INP2.
 The official runtime loads it back, and the pipeline checks the result. The
 rig is generated from layer roles (ADR-0008): grid meshes, a body group
-pivoting at the hips and a head group at the neck, and three parameters
-(Head Angle, Body Angle, Breath). A pose-check stage proves in the official
-runtime that each parameter moves exactly the parts it should.
+pivoting at the hips and a head group at the neck, and parameters
+(Head Angle, Body Angle, Breath, and a physics-driven Hair Sway). Pose-check
+and physics-check stages prove in the official runtime that each parameter
+moves exactly the parts it should, and that hair swings and settles.
 
 Docs: [architecture](../docs/factory/architecture.md) ·
 [INP2 investigation](../docs/factory/inp2-investigation.md) ·
@@ -24,7 +25,7 @@ Docs: [architecture](../docs/factory/architecture.md) ·
 | | |
 |---|---|
 | Format | INP2 only (`TRNSRTS2`). INP1 input is refused by the TS decoder |
-| SDK | Inochi2D/inochi2d@`38977d2` (0.9 dev; last commit with a complete parameter system) + 10 local bug-fix patches |
+| SDK | Inochi2D/inochi2d@`38977d2` (0.9 dev; last commit with a complete parameter system) + 11 local bug-fix patches (and 1 in nulib) |
 | Compiler | LDC 1.43.0 (sha256-pinned), all D dependencies pinned by commit |
 
 ## Use

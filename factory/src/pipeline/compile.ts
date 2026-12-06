@@ -2,7 +2,7 @@
  * Headless compiler pipeline: character IR (0.1.0) -> native INP2 puppet.
  *
  *   read-ir -> validate-ir -> load-artwork -> build-plan -> native-build
- *     -> verify-stream -> runtime-load -> pose-check -> upstream-check
+ *     -> verify-stream -> runtime-load -> pose-check -> physics-check -> upstream-check
  *
  * Construction, serialization and loading all happen in the official
  * Inochi2D SDK (factory/native, see docs/decisions/0005). TypeScript only
@@ -17,14 +17,14 @@ import { isDeepStrictEqual } from "node:util";
 import { decodeINP2, toCanonical, type Canonical, DataObject } from "../inp2/index.js";
 import { IR_SCHEMA_PATH, validateIR, type IRIssue } from "../ir/validate.js";
 import { IR_VERSION, type CharacterIR } from "../ir/types.js";
-import { bridgeBuild, bridgeDump, bridgeInspect, bridgePose, sdkPin, type Bridge, type InspectedNode, type Inspection } from "../native/bridge.js";
+import { bridgeBuild, bridgeDump, bridgeInspect, bridgePose, bridgeSimulate, sdkPin, type Bridge, type InspectedNode, type Inspection } from "../native/bridge.js";
 import { planFromIR } from "../plan/from-ir.js";
 import { PLAN_VERSION, type PuppetPlan } from "../plan/types.js";
 import { PLAN_SCHEMA_PATH, planProblems } from "../plan/validate.js";
 import { sha256Hex } from "../util/hash.js";
 import { readPngInfo } from "../util/png.js";
 
-export const FACTORY_VERSION = "0.4.0";
+export const FACTORY_VERSION = "0.5.0";
 
 export type StageName =
   | "read-ir"
@@ -35,6 +35,7 @@ export type StageName =
   | "verify-stream"
   | "runtime-load"
   | "pose-check"
+  | "physics-check"
   | "upstream-check";
 export type StageStatus = "pass" | "fail" | "known-upstream-defects";
 
@@ -191,6 +192,24 @@ export function structureMismatches(plan: PuppetPlan, art: { width: number; heig
     if (got.parent !== expectedParent) problems.push(`${where}: wrong parent`);
     const [tx, ty] = p.translation ?? [0, 0];
     if (!close(got.node.translation[0], tx) || !close(got.node.translation[1], ty)) problems.push(`${where}: translation ${got.node.translation.join(",")}`);
+    if (p.type === "SimplePhysics") {
+      const ph = got.node.physics;
+      const expected = {
+        parameter: plan.parameters?.[p.parameter]?.name ?? null,
+        model: p.model,
+        mapMode: p.mapMode,
+        gravity: p.gravity,
+        length: p.length,
+        frequency: p.frequency,
+        angleDamping: p.angleDamping,
+        lengthDamping: p.lengthDamping,
+        outputScale: p.outputScale,
+        localOnly: p.localOnly,
+      };
+      const near = (a: unknown, b: unknown): boolean =>
+        typeof a === "number" && typeof b === "number" ? close(a, b) : Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((v, k) => near(v, b[k])) : a === b;
+      if (!ph || !Object.entries(expected).every(([k, v]) => near((ph as Record<string, unknown>)[k], v))) problems.push(`${where}: physics ${JSON.stringify(ph)}`);
+    }
     if (p.type === "Part") {
       if (got.node.zsort !== p.zsort) problems.push(`${where}: zsort ${got.node.zsort}`);
       if (got.node.mesh?.vertices !== p.mesh.vertices.length / 2 || got.node.mesh?.triangles !== p.mesh.indices.length / 3)
@@ -277,6 +296,62 @@ export function poseCheck(bin: string, file: string, plan: PuppetPlan): { proble
       problems.push(`${param.name} moved [${moved.map(name).join(", ")}], expected [${expected.map(name).join(", ")}]`);
     detail.push({ parameter: param.name, moved: moved.map(name), maxShift: Math.round(Math.max(0, ...shift.values()) * 1000) / 1000 });
   }
+  return { problems, detail };
+}
+
+export interface PhysicsCheckDetail {
+  driver: string;
+  parameter: string;
+  /** The parameter stepped to move the driver's anchor, or null if none does. */
+  input: string | null;
+  /** Largest swing of the driven parameter (X) after the step. */
+  peak: number;
+  /** Driven value (X) on the last frame. */
+  final: number;
+}
+
+/** Seconds simulated and frame time for physics-check. */
+export const PHYSICS_CHECK = { frames: 240, dt: 1 / 60, minPeak: 0.005, settled: 0.002 } as const;
+
+/**
+ * For each SimplePhysics node: step a parameter that moves one of its
+ * ancestors to its max (axis X) and run the official runtime with physics on.
+ * The driven parameter must swing (peak above minPeak) and settle (its last
+ * 30 frames vary less than `settled`), with finite values throughout.
+ */
+export function physicsCheck(bin: string, file: string, plan: PuppetPlan): { problems: string[]; detail: PhysicsCheckDetail[] } {
+  const problems: string[] = [];
+  const detail: PhysicsCheckDetail[] = [];
+  const params = plan.parameters ?? [];
+  plan.nodes.forEach((n, i) => {
+    if (n.type !== "SimplePhysics") return;
+    const driven = params[n.parameter]!;
+    const ancestors = new Set<number>();
+    for (let a = n.parent; a !== undefined; a = plan.nodes[a]!.parent) ancestors.add(a);
+    const input = params.find((p) => p !== driven && p.bindings.some((b) => ancestors.has(b.node) && b.property.startsWith("transform.t")));
+    if (!input) {
+      detail.push({ driver: n.name, parameter: driven.name, input: null, peak: 0, final: 0 });
+      return;
+    }
+    const value: [number, number] = [input.max[0], input.defaults[1]];
+    const r = bridgeSimulate(bin, file, PHYSICS_CHECK.frames, PHYSICS_CHECK.dt, { [input.name]: input.isVec2 ? value : value[0] });
+    if (!r.ok) {
+      problems.push(`${n.name}: simulation failed: ${r.error}`);
+      return;
+    }
+    const xs = r.frames.map((f) => f.params[driven.name]?.[0] ?? Number.NaN);
+    if (!xs.every(Number.isFinite) || !r.frames.every((f) => Object.values(f.parts).flat().every(Number.isFinite)))
+      problems.push(`${n.name}: non-finite values during simulation`);
+    const rest = xs[0]!;
+    const peak = Math.max(...xs.map((x) => Math.abs(x - rest)));
+    const tail = xs.slice(-30);
+    const final = xs.at(-1)!;
+    if (!(peak > PHYSICS_CHECK.minPeak)) problems.push(`${n.name}: ${driven.name} barely moved (peak ${peak}) when ${input.name} stepped`);
+    if (!(Math.max(...tail) - Math.min(...tail) < PHYSICS_CHECK.settled)) problems.push(`${n.name}: ${driven.name} has not settled after ${PHYSICS_CHECK.frames} frames`);
+    const r3 = (v: number) => Math.round(v * 1000) / 1000;
+    detail.push({ driver: n.name, parameter: driven.name, input: input.name, peak: r3(peak), final: r3(final) });
+    void i;
+  });
   return { problems, detail };
 }
 
@@ -391,6 +466,11 @@ export function compileCharacter(irPath: string, options: CompileOptions): Compi
     const posed = poseCheck(options.bridge.patched, puppetPath, plan);
     if (posed.problems.length) throw new StageFailure("pose-check", "a parameter does not move what it is bound to", posed.problems);
     pass("pose-check", { parameters: posed.detail });
+
+    // physics-check: every physics driver reacts when its anchor moves, and settles.
+    const physics = physicsCheck(options.bridge.patched, puppetPath, plan);
+    if (physics.problems.length) throw new StageFailure("physics-check", "a physics driver does not react or does not settle", physics.problems);
+    pass("physics-check", { drivers: physics.detail });
 
     // upstream-check: what the unmodified pinned SDK does with the same file.
     const pristine = bridgeInspect(options.bridge.pristine, puppetPath);

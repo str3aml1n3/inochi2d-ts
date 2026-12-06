@@ -107,3 +107,36 @@ describe("plan parameters (schema 0.2.0)", () => {
     expect(planProblems(withParam({ ...base, bindings: [{ node: 1, property: "transform.q", values: [[0, 0], [0, 0]] }] }))[0]).toMatch(/property/);
   });
 });
+
+describe("generated rig: hair physics (chibi fixture)", () => {
+  const chibi = () => {
+    const ir = JSON.parse(readFileSync(new URL("../fixtures/characters/chibi/character.json", import.meta.url), "utf8")) as CharacterIR;
+    const sizes = ir.layers.map((l) => {
+      const png = readFileSync(new URL(`../fixtures/characters/chibi/${l.artwork.path}`, import.meta.url));
+      return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+    });
+    return planFromIR(ir, sizes, ir.layers.map((l) => `t/${l.id}.png`));
+  };
+
+  it("hangs one pendulum from the top of the hair, linked to Hair Sway", () => {
+    const p = chibi();
+    expect(planProblems(p)).toEqual([]);
+    const physics = p.nodes.filter((n) => n.type === "SimplePhysics");
+    expect(physics).toHaveLength(1);
+    const node = physics[0]!;
+    expect(node.type === "SimplePhysics" && p.parameters![node.parameter]!.name).toBe("Hair Sway");
+    expect(p.nodes[node.parent!]!.name).toBe("Head Group");
+    // hair: 104x40 at (28,20) on 160x256 -> top centre (0,-108); head group pivot (0,-2)
+    expect(node.translation).toEqual([0, -106]);
+    expect(node.type === "SimplePhysics" && node.length).toBe(40);
+  });
+
+  it("rejects a physics node pointing at a missing or already driven parameter", () => {
+    const p = chibi();
+    const node = p.nodes.find((n) => n.type === "SimplePhysics")!;
+    p.nodes.push({ ...node, name: "Second" });
+    expect(planProblems(p).some((m) => /already driven/.test(m))).toBe(true);
+    if (node.type === "SimplePhysics") node.parameter = 99;
+    expect(planProblems(p).some((m) => /missing parameter/.test(m))).toBe(true);
+  });
+});

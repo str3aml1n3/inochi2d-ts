@@ -12,6 +12,9 @@
  *                    and a bulge deform on head/face meshes toward the turn
  *   Body Angle (1D)  body group rotation about the hips
  *   Breath (1D)      body meshes stretch upward from the hips; the head rides along
+ *   Hair Sway (1D)   one per hair layer, driven by a SimplePhysics pendulum hung
+ *                    from the top of the hair: the lower hair swings opposite
+ *                    to the head's motion and settles
  *
  * Coordinates: puppet pixels, canvas centre at the origin, y down. A node's
  * translation is relative to its parent. Layers are listed back to front in
@@ -19,7 +22,7 @@
  * Plan node order is the depth-first order of the tree the SDK builds.
  */
 import type { CharacterIR, LayerRole } from "../ir/types.js";
-import { PLAN_VERSION, type KeypointValue, type PlanBinding, type PlanNode, type PlanParameter, type PlanPart, type PuppetPlan } from "../plan/types.js";
+import { PLAN_VERSION, type KeypointValue, type PlanBinding, type PlanNode, type PlanParameter, type PlanPart, type PlanPhysics, type PuppetPlan } from "../plan/types.js";
 import { gridMesh, round } from "./mesh.js";
 
 export interface LayerSize {
@@ -42,10 +45,23 @@ export const RIG = {
   headBulge: 0.5, // centre-vertex deform, x the head shift
   bodyLean: 0.06, // radians at Body Angle = +-1
   breath: 0.02, // top-of-body rise at Breath = 1, x body height
+  hairSwing: 0.5, // bottom-edge shift at Hair Sway = +-1 (a half turn), x hair width
+} as const;
+
+/** Pendulum settings for hair; the length is the hair layer's height. */
+export const HAIR_PHYSICS = {
+  model: "pendulum",
+  mapMode: "angle_length",
+  gravity: 1,
+  frequency: 1,
+  angleDamping: 0.5,
+  lengthDamping: 0.5,
+  outputScale: [1, 1],
+  localOnly: false,
 } as const;
 
 export const GROUP_NAMES = { body: "Body Group", head: "Head Group" } as const;
-export const PARAM_NAMES = { headAngle: "Head Angle", bodyAngle: "Body Angle", breath: "Breath" } as const;
+export const PARAM_NAMES = { headAngle: "Head Angle", bodyAngle: "Body Angle", breath: "Breath", hairSway: "Hair Sway" } as const;
 
 interface Rect {
   left: number;
@@ -53,6 +69,7 @@ interface Rect {
   right: number;
   bottom: number;
 }
+const hairLayers = (ir: CharacterIR) => ir.layers.filter((l) => l.role === "hair");
 const union = (rs: Rect[]): Rect => ({
   left: Math.min(...rs.map((r) => r.left)),
   top: Math.min(...rs.map((r) => r.top)),
@@ -102,6 +119,7 @@ export function planFromIR(ir: CharacterIR, sizes: LayerSize[], texturePaths: st
     return nodes.length - 1;
   };
 
+  const hairPhysics = new Map<number, number>(); // hair layer index -> physics node index
   let bodyGroup: number | undefined;
   let headGroup: number | undefined;
   const bodyRect = bodyLayers.length ? union(bodyLayers.map((i) => rects[i]!)) : undefined;
@@ -113,6 +131,25 @@ export function planFromIR(ir: CharacterIR, sizes: LayerSize[], texturePaths: st
   if (headRect) {
     headGroup = addGroup(GROUP_NAMES.head, bodyGroup ?? 0, [round((headRect.left + headRect.right) / 2), headRect.bottom]);
     headLayers.forEach((i) => addPart(i, headGroup!));
+    // One pendulum per hair layer, anchored at the top centre of the hair.
+    for (const i of headLayers.filter((i) => ir.layers[i]!.role === "hair")) {
+      const r = rects[i]!;
+      const anchor: [number, number] = [round((r.left + r.right) / 2), r.top];
+      const name = hairLayers(ir).length > 1 ? `${ir.layers[i]!.name} Physics` : "Hair Physics";
+      const node: PlanPhysics = {
+        type: "SimplePhysics",
+        name,
+        parent: headGroup,
+        translation: [round(anchor[0] - worldOrigin[headGroup]![0]), round(anchor[1] - worldOrigin[headGroup]![1])],
+        parameter: -1, // linked once the parameter exists
+        ...HAIR_PHYSICS,
+        outputScale: [...HAIR_PHYSICS.outputScale],
+        length: Math.max(1, sizes[i]!.height),
+      };
+      hairPhysics.set(i, nodes.length);
+      nodes.push(node);
+      worldOrigin.push(anchor);
+    }
   }
   otherLayers.forEach((i) => addPart(i, 0));
 
@@ -180,6 +217,27 @@ export function planFromIR(ir: CharacterIR, sizes: LayerSize[], texturePaths: st
     });
     if (headGroup !== undefined) bindings.push({ node: headGroup, property: "transform.t.y", values: [[0, null], [-rise, null]] });
     parameters.push({ name: PARAM_NAMES.breath, isVec2: false, min: [0, 0], max: [1, 0], defaults: [0, 0], axisPoints: [[0, 1], [0, 1]], bindings });
+  }
+
+  for (const [layer, physicsNode] of hairPhysics) {
+    const node = partIndex.get(layer)!;
+    const part = nodes[node] as PlanPart;
+    const { width, height } = sizes[layer]!;
+    // Swing grows from the top edge (t = 0) to the bottom edge (t = 1).
+    // Positive sway = the pendulum swung toward -x, so the hair moves to -x.
+    const swing = (sign: number) => part.mesh.vertices.map((v, k) => (k % 2 === 0 ? round(-sign * RIG.hairSwing * width * (part.mesh.vertices[k + 1]! / height + 0.5)) : 0));
+    const name = hairLayers(ir).length > 1 ? `${PARAM_NAMES.hairSway} (${ir.layers[layer]!.name})` : PARAM_NAMES.hairSway;
+    (nodes[physicsNode] as PlanPhysics).parameter = parameters.length;
+    parameters.push({
+      name,
+      isVec2: false,
+      // The driver also writes the pendulum's relative length (about 1) into Y.
+      min: [-1, 0],
+      max: [1, 2],
+      defaults: [0, 1],
+      axisPoints: [AXIS3, [0, 1]],
+      bindings: [{ node, property: "deform", values: [[swing(-1), null], [swing(0), null], [swing(1), null]] }],
+    });
   }
 
   return {

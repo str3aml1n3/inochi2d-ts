@@ -66,6 +66,18 @@ export interface InspectedNode {
   zsort?: number;
   mesh?: { vertices: number; triangles: number };
   textureSlots?: number[];
+  physics?: {
+    parameter: string | null;
+    model: string;
+    mapMode: string;
+    gravity: number;
+    length: number;
+    frequency: number;
+    angleDamping: number;
+    lengthDamping: number;
+    outputScale: [number, number];
+    localOnly: boolean;
+  };
   children: InspectedNode[];
 }
 
@@ -121,4 +133,22 @@ export function bridgePose(bin: string, file: string, values: Record<string, num
   const r = run(bin, ["pose", file, ...args]);
   if (r.status !== 0) return { ok: false, error: r.stderr || `exit ${r.status}` };
   return { ok: true, parts: (JSON.parse(r.stdout) as { parts: PosedPart[] }).parts };
+}
+
+export interface SimulatedFrame {
+  params: Record<string, [number, number]>;
+  /** Vertex centroid of each Part, by name. */
+  parts: Record<string, [number, number]>;
+}
+
+export type SimulateResult = { ok: true; frames: SimulatedFrame[] } | { ok: false; error: string };
+/**
+ * Runs the puppet over time with physics drivers on: frame 0 at rest, then
+ * `values` held as a step input for `frames` updates of `dt` seconds.
+ */
+export function bridgeSimulate(bin: string, file: string, frames: number, dt: number, values: Record<string, number | [number, number]> = {}): SimulateResult {
+  const args = Object.entries(values).map(([name, v]) => `${name}=${Array.isArray(v) ? v.join(",") : v}`);
+  const r = run(bin, ["simulate", file, String(frames), String(dt), ...args]);
+  if (r.status !== 0) return { ok: false, error: r.stderr || `exit ${r.status}` };
+  return { ok: true, frames: (JSON.parse(r.stdout) as { frames: SimulatedFrame[] }).frames };
 }

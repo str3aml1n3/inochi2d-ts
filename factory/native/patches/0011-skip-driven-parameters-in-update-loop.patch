@@ -1,0 +1,17 @@
+diff --git a/source/inochi2d/puppet.d b/source/inochi2d/puppet.d
+index 7ede0d9..df390f2 100644
+--- a/source/inochi2d/puppet.d
++++ b/source/inochi2d/puppet.d
+@@ -489,6 +489,12 @@ public:
+         // Update parameters
+         if (renderParameters) {
+             foreach (parameter; parameters_) {
++                // A driven parameter is applied by its driver below; applying
++                // it here too would add its deformations twice per frame.
++                version (IN_LEGACY) {
++                    if (enableDrivers && driven_.contains(parameter))
++                        continue;
++                }
+                 parameter.update();
+             }
+         }

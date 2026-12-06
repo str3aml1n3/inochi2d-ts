@@ -1,5 +1,5 @@
-/** TypeScript view of schemas/puppet-plan/0.2.0.schema.json. */
-export const PLAN_VERSION = "0.2.0" as const;
+/** TypeScript view of schemas/puppet-plan/0.3.0.schema.json. */
+export const PLAN_VERSION = "0.3.0" as const;
 
 export interface PlanTexture {
   path: string;
@@ -23,7 +23,22 @@ export interface PlanPart extends PlanNodeBase {
   mesh: { vertices: number[]; uvs: number[]; indices: number[] };
 }
 
-export type PlanNode = PlanGroupNode | PlanPart;
+/** The SDK's SimplePhysics driver (a pendulum writing into a parameter). */
+export interface PlanPhysics extends PlanNodeBase {
+  type: "SimplePhysics";
+  parameter: number;
+  model: "pendulum" | "spring_pendulum";
+  mapMode: "angle_length" | "length_angle" | "xy" | "yx";
+  gravity: number;
+  length: number;
+  frequency: number;
+  angleDamping: number;
+  lengthDamping: number;
+  outputScale: [number, number];
+  localOnly: boolean;
+}
+
+export type PlanNode = PlanGroupNode | PlanPart | PlanPhysics;
 
 /** Properties the SDK's Node.setProperty accepts on any node. */
 export const NODE_PROPERTIES = [

@@ -11,7 +11,7 @@
 module app;
 
 import std.stdio;
-import compiler : cmdBuild, cmdInspect, cmdPose;
+import compiler : cmdBuild, cmdInspect, cmdPose, cmdSimulate;
 import oracle : cmdDump, cmdGolden;
 
 int main(string[] args) {
@@ -22,6 +22,8 @@ int main(string[] args) {
             return cmdInspect(args[2]);
         if (args.length >= 3 && args[1] == "pose")
             return cmdPose(args[2], args[3 .. $]);
+        if (args.length >= 5 && args[1] == "simulate")
+            return cmdSimulate(args[2], args[3], args[4], args[5 .. $]);
         if (args.length == 3 && args[1] == "dump")
             return cmdDump(args[2]);
         if (args.length == 3 && args[1] == "golden")
@@ -30,6 +32,6 @@ int main(string[] args) {
         stderr.writeln("error: ", e.msg);
         return 1;
     }
-    stderr.writeln("usage: inochi-bridge build <plan.json> <out.inp2> | inspect <file> | pose <file> [name=x,y ...] | dump <file> | golden <outdir>");
+    stderr.writeln("usage: inochi-bridge build <plan.json> <out.inp2> | inspect <file> | pose <file> [name=x,y ...] | simulate <file> <frames> <dt> [name=x,y ...] | dump <file> | golden <outdir>");
     return 64;
 }

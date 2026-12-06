@@ -1,0 +1,56 @@
+diff --git a/source/inochi2d/core/guid.d b/source/inochi2d/core/guid.d
+index 3835c11..7fa8667 100644
+--- a/source/inochi2d/core/guid.d
++++ b/source/inochi2d/core/guid.d
+@@ -59,11 +59,14 @@ GUID inNewGUID() @nogc {
+         A GUID.
+ */
+ GUID tryGetGUID(ref DataNode obj, string uuidKey, string guidKey = "guid") @nogc {
++    // Legacy numeric UUIDs, then GUID strings under either key. The 3-argument
++    // tryGet is needed: tryGet!string(key) binds to the (data, defaultValue)
++    // overload and returns the key itself.
+     if (uuidKey in obj && obj[uuidKey].isNumber)
+         return obj.tryGet!uint(uuidKey).toGuid;
+-    else {
+-        return GUID(obj.tryGet!string(guidKey));
+-    }
++    if (uuidKey in obj && obj[uuidKey].isType(DataNodeType.string_))
++        return GUID(obj.tryGet!string(uuidKey, null));
++    return GUID(obj.tryGet!string(guidKey, null));
+ }
+ 
+ /**
+diff --git a/source/inochi2d/param/package.d b/source/inochi2d/param/package.d
+index 52e11b1..682b4a4 100644
+--- a/source/inochi2d/param/package.d
++++ b/source/inochi2d/param/package.d
+@@ -247,7 +247,10 @@ public:
+         object.tryGetRef(min, "min");
+         object.tryGetRef(max, "max");
+         object.tryGetRef(defaults, "defaults");
+-        mergeMode = object.tryGet!string("merge_mode").toMergeMode();
++        if ("merge_mode" in object && object["merge_mode"].isNumber)
++            mergeMode = cast(ParamMergeMode)object.tryGet!uint("merge_mode");
++        else
++            mergeMode = object.tryGet!string("merge_mode", null).toMergeMode();
+ 
+         if ("axis_points" in object && object["axis_points"].array) {
+             foreach (i, ref axis; object["axis_points"].array) {
+diff --git a/source/inochi2d/puppet.d b/source/inochi2d/puppet.d
+index 48df2ef..7ede0d9 100644
+--- a/source/inochi2d/puppet.d
++++ b/source/inochi2d/puppet.d
+@@ -99,8 +99,11 @@ public:
+         Deserializes the type.
+     */
+     void onDeserialize(ref DataNode object) @nogc {
+-        object.tryGetRef(physicsPixelsPerMeter, "pixelsPerMeter");
+-        object.tryGetRef(physicsGravity, "gravity");
++        object.tryGetRef(name, "name");
++        object.tryGetRef(author, "author");
++        object.tryGetRef(physicsPixelsPerMeter, "physicsPixelsPerMeter");
++        object.tryGetRef(physicsGravity, "physicsGravity");
++        object.tryGetRef(graphicsUsePointFiltering, "graphicsUsePointFiltering");
+     }
+ }
+ 

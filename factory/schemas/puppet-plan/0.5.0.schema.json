@@ -1,0 +1,592 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/str3aml1n3/inochi2d-ts/factory/schemas/puppet-plan/0.5.0.schema.json",
+  "title": "Inochi Factory puppet build plan",
+  "description": "Version 0.5.0 of the build plan handed to the native bridge (factory/native). It lists the official SDK objects to construct; it contains no serialization details. Coordinates are puppet pixels with the canvas centre at the origin, y pointing down. Node order matters: a node's parent must come earlier. 0.2.0 added parameters and their bindings; 0.3.0 adds SimplePhysics driver nodes and MeshDeformer nodes; 0.4.0 adds animations; 0.5.0 adds masks on Parts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "planVersion",
+    "puppet",
+    "textures",
+    "nodes"
+  ],
+  "properties": {
+    "planVersion": {
+      "const": "0.5.0"
+    },
+    "puppet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        }
+      }
+    },
+    "textures": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "encoding"
+        ],
+        "properties": {
+          "path": {
+            "description": "Relative to the plan file.",
+            "type": "string",
+            "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[A-Za-z0-9._/-]+$"
+          },
+          "encoding": {
+            "const": "png"
+          }
+        }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "maxItems": 65536,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "name"
+            ],
+            "properties": {
+              "type": {
+                "const": "Node"
+              },
+              "name": {
+                "$ref": "#/$defs/name"
+              },
+              "parent": {
+                "$ref": "#/$defs/parent"
+              },
+              "translation": {
+                "$ref": "#/$defs/vec2"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "name",
+              "mesh",
+              "textures",
+              "zsort"
+            ],
+            "properties": {
+              "type": {
+                "const": "Part"
+              },
+              "name": {
+                "$ref": "#/$defs/name"
+              },
+              "parent": {
+                "$ref": "#/$defs/parent"
+              },
+              "translation": {
+                "$ref": "#/$defs/vec2"
+              },
+              "zsort": {
+                "type": "integer",
+                "description": "Higher is drawn first (further back), as in Inochi2D 0.8 and later 0.9 commits (patch 0016 restores it at the pin)."
+              },
+              "textures": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "mesh": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "vertices",
+                  "uvs",
+                  "indices"
+                ],
+                "properties": {
+                  "vertices": {
+                    "type": "array",
+                    "minItems": 6,
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "uvs": {
+                    "type": "array",
+                    "minItems": 6,
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "indices": {
+                    "type": "array",
+                    "minItems": 3,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              },
+              "masks": {
+                "description": "Masks applied when drawing this Part (ADR-0012). 'mask' draws the Part only where a source is drawn; 'dodge' draws it only where a source is not.",
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "mode"
+                  ],
+                  "properties": {
+                    "source": {
+                      "description": "Index of an earlier Part.",
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "mode": {
+                      "enum": [
+                        "mask",
+                        "dodge"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "The SDK's SimplePhysics driver: a pendulum anchored at this node that writes its swing into a parameter every frame.",
+            "required": [
+              "type",
+              "name",
+              "parameter",
+              "model",
+              "mapMode",
+              "gravity",
+              "length",
+              "frequency",
+              "angleDamping",
+              "lengthDamping",
+              "outputScale",
+              "localOnly"
+            ],
+            "properties": {
+              "type": {
+                "const": "SimplePhysics"
+              },
+              "name": {
+                "$ref": "#/$defs/name"
+              },
+              "parent": {
+                "$ref": "#/$defs/parent"
+              },
+              "translation": {
+                "$ref": "#/$defs/vec2"
+              },
+              "parameter": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Index into parameters: the parameter this driver writes."
+              },
+              "model": {
+                "enum": [
+                  "pendulum",
+                  "spring_pendulum"
+                ]
+              },
+              "mapMode": {
+                "enum": [
+                  "angle_length",
+                  "length_angle",
+                  "xy",
+                  "yx"
+                ]
+              },
+              "gravity": {
+                "type": "number",
+                "description": "Scale of the puppet's gravity."
+              },
+              "length": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Pendulum length in puppet pixels."
+              },
+              "frequency": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "angleDamping": {
+                "type": "number",
+                "minimum": 0
+              },
+              "lengthDamping": {
+                "type": "number",
+                "minimum": 0
+              },
+              "outputScale": {
+                "$ref": "#/$defs/vec2"
+              },
+              "localOnly": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "The SDK's MeshDeformer: a control mesh that warps every Part and deformer beneath it. Bind deform to it to move its control points.",
+            "required": [
+              "type",
+              "name",
+              "mesh"
+            ],
+            "properties": {
+              "type": {
+                "const": "MeshDeformer"
+              },
+              "name": {
+                "$ref": "#/$defs/name"
+              },
+              "parent": {
+                "$ref": "#/$defs/parent"
+              },
+              "translation": {
+                "$ref": "#/$defs/vec2"
+              },
+              "mesh": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "vertices",
+                  "indices"
+                ],
+                "properties": {
+                  "vertices": {
+                    "type": "array",
+                    "minItems": 6,
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "indices": {
+                    "type": "array",
+                    "minItems": 3,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "parameters": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": {
+        "$ref": "#/$defs/parameter"
+      }
+    },
+    "animations": {
+      "type": "array",
+      "maxItems": 1024,
+      "items": {
+        "$ref": "#/$defs/animation"
+      }
+    }
+  },
+  "$defs": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255
+    },
+    "parent": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "vec2": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "number"
+      }
+    },
+    "parameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "isVec2",
+        "min",
+        "max",
+        "defaults",
+        "axisPoints",
+        "bindings"
+      ],
+      "description": "An Inochi2D Parameter. A 1D parameter uses only the X axis; its Y axis must stay [0, 1] and every binding has two Y entries per X point.",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "isVec2": {
+          "type": "boolean"
+        },
+        "min": {
+          "$ref": "#/$defs/vec2"
+        },
+        "max": {
+          "$ref": "#/$defs/vec2"
+        },
+        "defaults": {
+          "$ref": "#/$defs/vec2"
+        },
+        "axisPoints": {
+          "description": "Keypoint positions per axis, normalized: strictly rising from 0 to 1.",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 64,
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "bindings": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/$defs/binding"
+          }
+        }
+      }
+    },
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "node",
+        "property",
+        "values"
+      ],
+      "properties": {
+        "node": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Index into nodes."
+        },
+        "property": {
+          "enum": [
+            "zSort",
+            "transform.t.x",
+            "transform.t.y",
+            "transform.t.z",
+            "transform.r.x",
+            "transform.r.y",
+            "transform.r.z",
+            "transform.s.x",
+            "transform.s.y",
+            "opacity",
+            "tint.r",
+            "tint.g",
+            "tint.b",
+            "screenTint.r",
+            "screenTint.g",
+            "screenTint.b",
+            "emissionStrength",
+            "deform"
+          ],
+          "description": "A property the SDK's Node/Part setProperty accepts (Part-only: opacity, tint.*, screenTint.*, emissionStrength), or deform for per-vertex offsets on a Part or MeshDeformer."
+        },
+        "values": {
+          "description": "Keypoint grid, values[x][y] for the parameter's axis points. null leaves a keypoint unset; the SDK interpolates it. A deform value is a flat x,y offset list with one pair per mesh vertex.",
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "array",
+                  "minItems": 2,
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "interpolation": {
+          "enum": [
+            "linear",
+            "nearest"
+          ]
+        }
+      }
+    },
+    "animation": {
+      "description": "An official Animation: keyframed lanes, each driving one axis of one parameter. The file stores no name (the pinned SDK's Animation has no name field); names stay in the plan and build report, and animations are identified by index.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "timestep",
+        "length",
+        "lanes"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "timestep": {
+          "description": "Seconds per frame.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "length": {
+          "description": "Length in frames.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "leadIn": {
+          "description": "Frame where the lead-in ends; looping restarts here. -1 = none.",
+          "type": "integer",
+          "minimum": -1
+        },
+        "leadOut": {
+          "description": "Frame where the lead-out starts; looping wraps here. -1 = none.",
+          "type": "integer",
+          "minimum": -1
+        },
+        "additive": {
+          "type": "boolean"
+        },
+        "weight": {
+          "description": "Weight of an additive animation.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "lanes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4096,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "parameter",
+              "axis",
+              "interpolation",
+              "keyframes"
+            ],
+            "properties": {
+              "parameter": {
+                "description": "Index into parameters.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "axis": {
+                "enum": [
+                  0,
+                  1
+                ]
+              },
+              "interpolation": {
+                "enum": [
+                  "nearest",
+                  "linear",
+                  "stepped",
+                  "quadratic",
+                  "cubic"
+                ]
+              },
+              "mergeMode": {
+                "description": "Stored; the pinned runtime ignores it (pushIOffsetAxis sets the value).",
+                "enum": [
+                  "additive",
+                  "weighted",
+                  "multiplicative",
+                  "forced",
+                  "passthrough"
+                ]
+              },
+              "keyframes": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 100000,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "frame",
+                    "value"
+                  ],
+                  "properties": {
+                    "frame": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "value": {
+                      "type": "number"
+                    },
+                    "tension": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  }
+                },
+                "description": "Strictly rising frames, at most `length`. A keyframe at `length` is the loop seam: looping playback wraps there to frame 0."
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

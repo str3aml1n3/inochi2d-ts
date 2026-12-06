@@ -1,0 +1,33 @@
+diff --git a/modules/inp/source/inp/format/inp2/reader.d b/modules/inp/source/inp/format/inp2/reader.d
+index 667a8d6..144af08 100644
+--- a/modules/inp/source/inp/format/inp2/reader.d
++++ b/modules/inp/source/inp/format/inp2/reader.d
+@@ -85,6 +85,10 @@ string readINP2Impl()(StreamReader reader, ref DataNode node) {
+     switch(tag & INP2_TAG_MASK) {
+         default:    return null;
+ 
++        case INP2_TAG_BOOL:
++            node = DataNode(reader.readU32LE() != 0);
++            return null;
++
+         case INP2_TAG_UINT:
+             node = DataNode(reader.readU32LE());
+             return null;
+@@ -140,6 +144,8 @@ string readINP2Impl()(StreamReader reader, ref DataNode node) {
+                 
+                 node ~= value.move();
+             }
++            if ((reader.peekTagINP2() & INP2_TAG_MASK) == INP2_TAG_ARRAY_END)
++                reader.readU32LE();
+             return null;
+ 
+         case INP2_TAG_OBJECT_BEGIN:
+@@ -160,6 +166,8 @@ string readINP2Impl()(StreamReader reader, ref DataNode node) {
+                     nu_freea(key);
+                 }
+             }
++            if ((reader.peekTagINP2() & INP2_TAG_MASK) == INP2_TAG_OBJECT_END)
++                reader.readU32LE();
+             return null;
+ 
+     }

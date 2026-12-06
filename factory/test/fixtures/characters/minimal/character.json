@@ -1,0 +1,41 @@
+{
+  "irVersion": "0.1.0",
+  "character": {
+    "id": "minimal",
+    "name": "Minimal Test Character"
+  },
+  "canvas": {
+    "width": 16,
+    "height": 20
+  },
+  "layers": [
+    {
+      "id": "body",
+      "name": "Body",
+      "role": "body",
+      "artwork": {
+        "path": "layers/body.png",
+        "mediaType": "image/png",
+        "sha256": "8b9d6fb4d3aaab7664409d597b99322b45dbe819e9c8be53cadf483c3990df37"
+      },
+      "placement": {
+        "x": 4,
+        "y": 8
+      }
+    },
+    {
+      "id": "head",
+      "name": "Head",
+      "role": "head",
+      "artwork": {
+        "path": "layers/head.png",
+        "mediaType": "image/png",
+        "sha256": "4654e79fcf73f73b7d7925d16abef992404243afc8141f2da4997712b543126f"
+      },
+      "placement": {
+        "x": 5,
+        "y": 2
+      }
+    }
+  ]
+}

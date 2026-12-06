@@ -1,0 +1,31 @@
+{
+  "name": "@inochi-factory/core",
+  "version": "0.11.0",
+  "private": true,
+  "description": "Inochi Factory: code-only character pipeline that emits native Inochi2D INP2 puppets.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --project unit",
+    "compile": "tsx src/cli.ts",
+    "native:build": "bash native/build.sh --install-ldc",
+    "test:native": "vitest run --project native",
+    "test:viewer": "vitest run --project viewer",
+    "view": "tsx src/cli.ts view"
+  },
+  "dependencies": {
+    "ajv": "8.20.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@types/three": "0.187.0",
+    "playwright": "1.63.0",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vitest": "4.0.18"
+  }
+}

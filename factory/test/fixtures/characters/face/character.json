@@ -1,0 +1,363 @@
+{
+  "irVersion": "0.2.0",
+  "character": {
+    "id": "face",
+    "name": "Face Test Character"
+  },
+  "canvas": {
+    "width": 200,
+    "height": 280
+  },
+  "landmarks": {
+    "headTop": {
+      "x": 100,
+      "y": 40
+    },
+    "eyeLeft": {
+      "x": 123,
+      "y": 110
+    },
+    "eyeRight": {
+      "x": 77,
+      "y": 110
+    },
+    "browLeft": {
+      "x": 123,
+      "y": 86
+    },
+    "browRight": {
+      "x": 77,
+      "y": 86
+    },
+    "noseTip": {
+      "x": 100,
+      "y": 131
+    },
+    "mouthLeft": {
+      "x": 112,
+      "y": 150
+    },
+    "mouthRight": {
+      "x": 88,
+      "y": 150
+    },
+    "mouthCenter": {
+      "x": 100,
+      "y": 150
+    },
+    "chin": {
+      "x": 100,
+      "y": 180
+    },
+    "neck": {
+      "x": 100,
+      "y": 190
+    },
+    "shoulderLeft": {
+      "x": 150,
+      "y": 222
+    },
+    "shoulderRight": {
+      "x": 50,
+      "y": 222
+    },
+    "hips": {
+      "x": 100,
+      "y": 280
+    }
+  },
+  "layers": [
+    {
+      "id": "hair-back",
+      "name": "Back Hair",
+      "role": "hair-back",
+      "artwork": {
+        "path": "layers/hair-back.png",
+        "mediaType": "image/png",
+        "sha256": "95546ee4a190dcab393df198c440a96115de8e778b764d40ba4b88f389937423"
+      },
+      "placement": {
+        "x": 25,
+        "y": 20
+      }
+    },
+    {
+      "id": "torso",
+      "name": "Torso",
+      "role": "torso",
+      "artwork": {
+        "path": "layers/torso.png",
+        "mediaType": "image/png",
+        "sha256": "13c4325ad9ba125ece2d5e1e6646df6de0434146256c65f9caf7d69991f71ea2"
+      },
+      "placement": {
+        "x": 50,
+        "y": 190
+      }
+    },
+    {
+      "id": "clothing-top",
+      "name": "Shirt",
+      "role": "clothing-top",
+      "artwork": {
+        "path": "layers/clothing-top.png",
+        "mediaType": "image/png",
+        "sha256": "d07b2a9a89c99e56781003fa7b9ba6c361b1252b7bed8db359e3bf775a7c2b89"
+      },
+      "placement": {
+        "x": 40,
+        "y": 220
+      }
+    },
+    {
+      "id": "neck",
+      "name": "Neck",
+      "role": "neck",
+      "artwork": {
+        "path": "layers/neck.png",
+        "mediaType": "image/png",
+        "sha256": "4befb09c704d72611eb521839b0752059d7e9a0caf4cee54a653526f651effa5"
+      },
+      "placement": {
+        "x": 85,
+        "y": 170
+      }
+    },
+    {
+      "id": "ear-right",
+      "name": "Right Ear",
+      "role": "ear",
+      "side": "right",
+      "artwork": {
+        "path": "layers/ear-right.png",
+        "mediaType": "image/png",
+        "sha256": "988c7b51b5098f0e34b900e21ec34e10fe0c83c3d0b4b0a7da018ab756bbc6ad"
+      },
+      "placement": {
+        "x": 30,
+        "y": 100
+      }
+    },
+    {
+      "id": "ear-left",
+      "name": "Left Ear",
+      "role": "ear",
+      "side": "left",
+      "artwork": {
+        "path": "layers/ear-left.png",
+        "mediaType": "image/png",
+        "sha256": "988c7b51b5098f0e34b900e21ec34e10fe0c83c3d0b4b0a7da018ab756bbc6ad"
+      },
+      "placement": {
+        "x": 154,
+        "y": 100
+      }
+    },
+    {
+      "id": "head",
+      "name": "Head",
+      "role": "head",
+      "artwork": {
+        "path": "layers/head.png",
+        "mediaType": "image/png",
+        "sha256": "89ff6a091d0f036f14faa11a9a4a7849d296a8dddb788ed81017c595f7966971"
+      },
+      "placement": {
+        "x": 40,
+        "y": 40
+      }
+    },
+    {
+      "id": "eye-white-right",
+      "name": "Right Eye White",
+      "role": "eye-white",
+      "side": "right",
+      "artwork": {
+        "path": "layers/eye-white-right.png",
+        "mediaType": "image/png",
+        "sha256": "392efb2f21ae958500863eef043e3c9dacb9e937a7ceecd5c45da7347c7885bc"
+      },
+      "placement": {
+        "x": 62,
+        "y": 100
+      }
+    },
+    {
+      "id": "eye-white-left",
+      "name": "Left Eye White",
+      "role": "eye-white",
+      "side": "left",
+      "artwork": {
+        "path": "layers/eye-white-left.png",
+        "mediaType": "image/png",
+        "sha256": "392efb2f21ae958500863eef043e3c9dacb9e937a7ceecd5c45da7347c7885bc"
+      },
+      "placement": {
+        "x": 108,
+        "y": 100
+      }
+    },
+    {
+      "id": "iris-right",
+      "name": "Right Iris",
+      "role": "iris",
+      "side": "right",
+      "artwork": {
+        "path": "layers/iris-right.png",
+        "mediaType": "image/png",
+        "sha256": "92454fee846385a07310f4f0ff0c393759520fdafeb66240af363d8a4f447f98"
+      },
+      "placement": {
+        "x": 70,
+        "y": 102
+      }
+    },
+    {
+      "id": "iris-left",
+      "name": "Left Iris",
+      "role": "iris",
+      "side": "left",
+      "artwork": {
+        "path": "layers/iris-left.png",
+        "mediaType": "image/png",
+        "sha256": "92454fee846385a07310f4f0ff0c393759520fdafeb66240af363d8a4f447f98"
+      },
+      "placement": {
+        "x": 116,
+        "y": 102
+      }
+    },
+    {
+      "id": "lash-right",
+      "name": "Right Upper Lash",
+      "role": "eyelash-upper",
+      "side": "right",
+      "artwork": {
+        "path": "layers/lash-right.png",
+        "mediaType": "image/png",
+        "sha256": "10771aa549327c6ef9c5505560f5d099d277817af27980f3bafc6f815def6ca9"
+      },
+      "placement": {
+        "x": 60,
+        "y": 96
+      }
+    },
+    {
+      "id": "lash-left",
+      "name": "Left Upper Lash",
+      "role": "eyelash-upper",
+      "side": "left",
+      "artwork": {
+        "path": "layers/lash-left.png",
+        "mediaType": "image/png",
+        "sha256": "10771aa549327c6ef9c5505560f5d099d277817af27980f3bafc6f815def6ca9"
+      },
+      "placement": {
+        "x": 106,
+        "y": 96
+      }
+    },
+    {
+      "id": "brow-right",
+      "name": "Right Eyebrow",
+      "role": "eyebrow",
+      "side": "right",
+      "artwork": {
+        "path": "layers/brow-right.png",
+        "mediaType": "image/png",
+        "sha256": "9ff676109d879336a779d0c6eeda713c8c4f918aa3a0a813f617a22ea0c93d43"
+      },
+      "placement": {
+        "x": 62,
+        "y": 84
+      }
+    },
+    {
+      "id": "brow-left",
+      "name": "Left Eyebrow",
+      "role": "eyebrow",
+      "side": "left",
+      "artwork": {
+        "path": "layers/brow-left.png",
+        "mediaType": "image/png",
+        "sha256": "9ff676109d879336a779d0c6eeda713c8c4f918aa3a0a813f617a22ea0c93d43"
+      },
+      "placement": {
+        "x": 108,
+        "y": 84
+      }
+    },
+    {
+      "id": "nose",
+      "name": "Nose",
+      "role": "nose",
+      "artwork": {
+        "path": "layers/nose.png",
+        "mediaType": "image/png",
+        "sha256": "e02a588bc192e8f254d50b99a9f7ec9f0070afa66f4de5f8b770e16611fdb4e6"
+      },
+      "placement": {
+        "x": 97,
+        "y": 128
+      }
+    },
+    {
+      "id": "mouth",
+      "name": "Mouth",
+      "role": "mouth",
+      "artwork": {
+        "path": "layers/mouth.png",
+        "mediaType": "image/png",
+        "sha256": "a76a3542444d9330492ff495635645cf680daf13b326a48cce1abe38e6eefdd1"
+      },
+      "placement": {
+        "x": 88,
+        "y": 148
+      }
+    },
+    {
+      "id": "hair-side-right",
+      "name": "Right Side Hair",
+      "role": "hair-side",
+      "side": "right",
+      "artwork": {
+        "path": "layers/hair-side-right.png",
+        "mediaType": "image/png",
+        "sha256": "94e58aa7e3b25c7f61ebabdf4abc05c520eadec6856537f9be8ede4e280dd137"
+      },
+      "placement": {
+        "x": 34,
+        "y": 60
+      }
+    },
+    {
+      "id": "hair-side-left",
+      "name": "Left Side Hair",
+      "role": "hair-side",
+      "side": "left",
+      "artwork": {
+        "path": "layers/hair-side-left.png",
+        "mediaType": "image/png",
+        "sha256": "94e58aa7e3b25c7f61ebabdf4abc05c520eadec6856537f9be8ede4e280dd137"
+      },
+      "placement": {
+        "x": 148,
+        "y": 60
+      }
+    },
+    {
+      "id": "hair-front",
+      "name": "Bangs",
+      "role": "hair-front",
+      "artwork": {
+        "path": "layers/hair-front.png",
+        "mediaType": "image/png",
+        "sha256": "ca11619bb3788ae26c0f7c03a300995655fab4ad9bd591c8978eca15997f67df"
+      },
+      "placement": {
+        "x": 35,
+        "y": 30
+      }
+    }
+  ]
+}

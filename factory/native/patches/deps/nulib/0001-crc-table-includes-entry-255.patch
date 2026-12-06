@@ -1,0 +1,13 @@
+diff --git a/src/nulib/digest/crc.d b/src/nulib/digest/crc.d
+index 9ef3775..2ab1251 100644
+--- a/src/nulib/digest/crc.d
++++ b/src/nulib/digest/crc.d
+@@ -68,7 +68,7 @@ private immutable(T)[256] _nu_gen_crc_table(T)(T polynomial) {
+     if (__ctfe) {
+         T[256] result;
+         T rem;
+-        foreach(i; 0..255) {
++        foreach(i; 0..256) {
+             rem = i;
+             foreach(j; 0..8) {
+                 bool isRem1 = rem & 1;

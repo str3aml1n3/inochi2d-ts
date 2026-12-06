@@ -1,0 +1,30 @@
+diff --git a/source/inochi2d/core/math/deform.d b/source/inochi2d/core/math/deform.d
+index 421e96a..c0f8061 100644
+--- a/source/inochi2d/core/math/deform.d
++++ b/source/inochi2d/core/math/deform.d
+@@ -78,7 +78,7 @@ struct Deformation {
+     vec2[] vertexOffsets;
+ 
+     this(ref return scope Deformation other) @trusted @nogc nothrow pure {
+-        this.vertexOffsets = vertexOffsets.nu_dup();
++        this.vertexOffsets = other.vertexOffsets.nu_dup();
+     }
+ 
+     this(vec2[] data) @trusted @nogc nothrow pure {
+@@ -239,6 +239,7 @@ struct Deformation {
+     }
+ 
+     void onSerialize(ref DataNode data) @nogc {
++        data = DataNode.createArray();
+         foreach (offset; vertexOffsets) {
+             data ~= offset.serialize();
+         }
+@@ -247,7 +248,7 @@ struct Deformation {
+     void onDeserialize(ref DataNode data) @nogc {
+         this.vertexOffsets = nu_malloca!vec2(data.length);
+         foreach (i, ref element; data.array) {
+-            this.vertexOffsets[i / 2] = element.deserialize!vec2();
++            this.vertexOffsets[i] = element.deserialize!vec2();
+         }
+     }
+ 

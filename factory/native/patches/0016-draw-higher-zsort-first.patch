@@ -1,0 +1,12 @@
+diff --git a/source/inochi2d/nodes/package.d b/source/inochi2d/nodes/package.d
+index e91b313..8af0537 100644
+--- a/source/inochi2d/nodes/package.d
++++ b/source/inochi2d/nodes/package.d
+@@ -808,5 +808,6 @@ void sortNodes(T)(ref T[] slice) @nogc nothrow if (is(T : Node)) {
+ 
+     // HACK:    nulib doesn't have a float cmp function yet,
+     //          as such we convert sorting values to fixed.
+-    nu_sort!((Visual a, Visual b) @nogc => fixed32(a.zSort).data < fixed32(b.zSort).data)(slice);
++    // Higher zSort draws first (furthest back), as in 0.8 and later 0.9 commits.
++    nu_sort!((Visual a, Visual b) @nogc => fixed32(a.zSort).data > fixed32(b.zSort).data)(slice);
+ }

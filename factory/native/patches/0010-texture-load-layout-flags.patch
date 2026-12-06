@@ -1,0 +1,13 @@
+diff --git a/source/inochi2d/core/render/texture.d b/source/inochi2d/core/render/texture.d
+index 1cce820..4dc8d5f 100644
+--- a/source/inochi2d/core/render/texture.d
++++ b/source/inochi2d/core/render/texture.d
+@@ -175,7 +175,7 @@ public:
+             nogc_delete(stream);
+ 
+             Image img;
+-            img.loadFromMemory(tmpbuffer, LOAD_NORMAL);
++            img.loadFromMemory(tmpbuffer, LOAD_NORMAL | LAYOUT_GAPLESS | LAYOUT_VERT_STRAIGHT);
+             switch(img.type) with(PixelType) {
+                 case unknown:   throw nogc_new!NuException("Unknown pixel format for texture!");
+ 

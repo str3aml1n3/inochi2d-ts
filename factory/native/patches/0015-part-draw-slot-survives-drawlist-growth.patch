@@ -1,0 +1,34 @@
+diff --git a/source/inochi2d/nodes/part.d b/source/inochi2d/nodes/part.d
+index f372257..154884e 100644
+--- a/source/inochi2d/nodes/part.d
++++ b/source/inochi2d/nodes/part.d
+@@ -68,6 +68,13 @@ protected:
+     */
+     DrawListAlloc* drawListSlot;
+ 
++    /**
++        Index of this frame's allocation. drawListSlot points into the draw
++        list's allocation vector, which can move when later parts allocate,
++        so the pointer is re-taken from the index before drawing.
++    */
++    uint drawListAllocId = uint.max;
++
+     /**
+         Serializes this node to a DataNode.
+ 
+@@ -212,6 +219,7 @@ protected:
+     void onPostUpdate(DrawList drawList) {
+         super.onPostUpdate(drawList);
+         this.drawListSlot = drawList.allocate(deformed_.vertices, deformed_.indices);
++        this.drawListAllocId = drawListSlot ? drawListSlot.allocId : uint.max;
+ 
+         // Apply mesh effects.
+         foreach(effect; effects_)
+@@ -228,6 +236,7 @@ protected:
+     */
+     override
+     void onDraw(float delta, DrawList drawList, MaskingMode mode) {
++        drawListSlot = drawListAllocId < drawList.allocations.length ? &drawList.allocations[drawListAllocId] : null;
+         if (mode >= MaskingMode.mask) {
+             drawList.setMesh(drawListSlot);
+             drawList.setDrawState(DrawState.defineMask);

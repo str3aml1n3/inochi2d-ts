@@ -1,0 +1,48 @@
+diff --git a/source/inochi2d/core/math/simd/mesh.d b/source/inochi2d/core/math/simd/mesh.d
+index 606b1af..19fe053 100644
+--- a/source/inochi2d/core/math/simd/mesh.d
++++ b/source/inochi2d/core/math/simd/mesh.d
+@@ -155,8 +155,8 @@ void simd_broadcast_mesh(ref VtxData[] mesh, vec2[] delta) @nogc nothrow {
+                     __m128 xy01 = _mm_loadl_pi(IN_SIMD_IDENTITY, cast(const(__m64)*)&mesh[i]);
+                     _mm_storel_pi(cast(__m64*)&mesh[i], xy01);
+                 }
++                return;
+             }
+-            return;
+         }
+     }
+ 
+diff --git a/source/inochi2d/core/math/simd/vector.d b/source/inochi2d/core/math/simd/vector.d
+index 751fb69..fb8b46a 100644
+--- a/source/inochi2d/core/math/simd/vector.d
++++ b/source/inochi2d/core/math/simd/vector.d
+@@ -135,8 +135,8 @@ void simd_mul(ref vec2[] mesh, mat4 matrix) @nogc nothrow {
+                     __m128 xy = _mm_hadd_ps(x, y);
+                     _mm_storel_pi(cast(__m64*)mesh[i].ptr, xy);
+                 }
++                return;
+             }
+-            return;
+         }
+     }
+ 
+@@ -199,8 +199,8 @@ void simd_offset(ref vec2[] mesh, vec2 offset) @nogc nothrow {
+                         )
+                     );
+                 }
++                return;
+             }
+-            return;
+         }
+     }
+ 
+@@ -265,8 +265,8 @@ void simd_mul_weight(ref vec2[] mesh, ref float[] weights) @nogc nothrow {
+                     __m128 weighted = _mm_mul_ps(xy01, ww01);
+                     _mm_storel_pi(cast(__m64*)mesh[i].ptr, weighted);
+                 }
++                return;
+             }
+-            return;
+         }
+     }
+ 

@@ -1,0 +1,54 @@
+diff --git a/source/inochi2d/param/binding.d b/source/inochi2d/param/binding.d
+index 021da85..7163e05 100644
+--- a/source/inochi2d/param/binding.d
++++ b/source/inochi2d/param/binding.d
+@@ -352,14 +352,24 @@ public:
+         uint xCount = parameter.axisPointCount(0);
+         uint yCount = parameter.axisPointCount(1);
+ 
++        // Grown slots are uninitialized memory; initialize them before they
++        // are treated as existing slices or values.
++        size_t oldValues = values.length, oldIsSet = isSet_.length;
+         values = values.nu_resize(xCount);
+         isSet_ = isSet_.nu_resize(xCount);
++        foreach (x; oldValues .. values.length) values[x] = null;
++        foreach (x; oldIsSet .. isSet_.length) isSet_[x] = null;
+ 
+         foreach (x; 0 .. xCount) {
+             isSet_[x] = isSet_[x].nu_resize(yCount);
+             isSet_[x][0 .. $] = false;
+ 
++            size_t oldY = values[x].length;
+             values[x] = values[x].nu_resize(yCount);
++            if (yCount > oldY) {
++                import core.stdc.string : memset;
++                memset(&values[x][oldY], 0, (yCount - oldY) * T.sizeof);
++            }
+             foreach (y; 0 .. yCount) {
+                 clearValue(values[x][y]);
+             }
+@@ -451,7 +461,7 @@ public:
+         uint yCount = parameter.axisPointCount(1);
+ 
+         // Currently valid points
+-        bool[][] valid = malloca_2d!bool(xCount, yCount);
++        bool[][] valid = malloca_2d!bool(yCount, xCount);
+         uint validCount = 0;
+         uint totalCount = xCount * yCount;
+ 
+@@ -472,13 +482,13 @@ public:
+         }
+ 
+         // Whether any given point was just set
+-        bool[][] newlySet = malloca_2d!bool(xCount, yCount);
++        bool[][] newlySet = malloca_2d!bool(yCount, xCount);
+ 
+         // List of indices to commit
+         vector!vec2u commitPoints;
+ 
+         // Used by extendAndIntersect for x/y factor
+-        float[][] interpDistance = malloca_2d!float(xCount, yCount);
++        float[][] interpDistance = malloca_2d!float(yCount, xCount);
+ 
+         // Current interpolation axis
+         bool yMajor = false;

@@ -1,0 +1,17 @@
+diff --git a/source/inochi2d/nodes/visual.d b/source/inochi2d/nodes/visual.d
+index cccbb6e..a97d0f7 100644
+--- a/source/inochi2d/nodes/visual.d
++++ b/source/inochi2d/nodes/visual.d
+@@ -248,7 +248,11 @@ public:
+     */
+     void onDeserialize(ref DataNode object) @nogc {
+         maskSrcGUID = object.tryGetGUID("source", "source");
+-        mode = object.tryGet!string("mode", null).toMaskingMode;
++        // onSerialize writes the mode as a number; older files use names.
++        if ("mode" in object && object["mode"].isNumber)
++            mode = cast(MaskingMode) object.tryGet!uint("mode", MaskingMode.mask);
++        else
++            mode = object.tryGet!string("mode", null).toMaskingMode;
+     }
+ }
+ 

@@ -1,0 +1,16 @@
+diff --git a/source/inochi2d/nodes/deformer/meshdeformer.d b/source/inochi2d/nodes/deformer/meshdeformer.d
+index 6b9b9ac..b7336eb 100644
+--- a/source/inochi2d/nodes/deformer/meshdeformer.d
++++ b/source/inochi2d/nodes/deformer/meshdeformer.d
+@@ -204,6 +204,11 @@ public:
+     */
+     this(Node parent = null) {
+         super(parent);
++
++        // Only onDeserialize created these, so a deformer built in code
++        // could not take a mesh.
++        this.deformed_ = nogc_new!DeformedMesh();
++        this.base_ = nogc_new!DeformedMesh();
+     }
+ 
+     /**

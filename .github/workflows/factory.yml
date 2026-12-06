@@ -1,0 +1,60 @@
+name: factory
+
+on:
+  push:
+    paths: ["factory/**", "docs/decisions/**", ".github/workflows/factory.yml"]
+  pull_request:
+    paths: ["factory/**", "docs/decisions/**", ".github/workflows/factory.yml"]
+
+defaults:
+  run:
+    working-directory: factory
+
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: factory/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  native:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: factory/package-lock.json
+      - uses: actions/cache@v4
+        with:
+          path: factory/native/.work
+          key: native-${{ hashFiles('factory/native/pins.env', 'factory/native/build.sh', 'factory/native/patches/**', 'factory/native/source/**') }}
+      - run: npm ci
+      - run: npm run native:build
+      - run: npm run test:native
+      - name: Viewer tests (Playwright, headless Chromium)
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:viewer
+      - name: Compile the fixture characters
+        run: |
+          set +e
+          for c in minimal chibi face; do
+            npx tsx src/cli.ts compile "test/fixtures/characters/$c/character.json" --out out
+            code=$?
+            # 3 = loads only in the patched pinned SDK (ADR-0007); anything else is a failure.
+            test "$code" -eq 3 || exit 1
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factory-out
+          path: factory/out

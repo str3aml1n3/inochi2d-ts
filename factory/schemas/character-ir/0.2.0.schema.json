@@ -1,0 +1,251 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/str3aml1n3/inochi2d-ts/factory/schemas/character-ir/0.2.0.schema.json",
+  "title": "Inochi Factory character IR",
+  "description": "Version 0.2.0 of the character intermediate representation: the layered artwork of one character, with anatomy-level roles, sides, optional depth hints and optional facial/body landmarks. It contains no geometry, rigging or serialization data. Version 0.1.0 documents are accepted and migrated on read (ADR-0016).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "irVersion",
+    "character",
+    "canvas",
+    "layers"
+  ],
+  "properties": {
+    "irVersion": {
+      "const": "0.2.0"
+    },
+    "character": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        }
+      }
+    },
+    "canvas": {
+      "description": "Artwork canvas in pixels. Layer placements are relative to its top-left corner.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "width",
+        "height"
+      ],
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        }
+      }
+    },
+    "layers": {
+      "description": "Artwork layers, back to front. Layer ids must be unique (checked in code).",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4096,
+      "items": {
+        "$ref": "#/$defs/layer"
+      }
+    },
+    "landmarks": {
+      "description": "Optional anatomy points in canvas pixels. Left/right are the character's own sides (character's left appears on the image's right for a front view).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "eyeLeft": {
+          "$ref": "#/$defs/point"
+        },
+        "eyeRight": {
+          "$ref": "#/$defs/point"
+        },
+        "browLeft": {
+          "$ref": "#/$defs/point"
+        },
+        "browRight": {
+          "$ref": "#/$defs/point"
+        },
+        "noseTip": {
+          "$ref": "#/$defs/point"
+        },
+        "mouthLeft": {
+          "$ref": "#/$defs/point"
+        },
+        "mouthRight": {
+          "$ref": "#/$defs/point"
+        },
+        "mouthCenter": {
+          "$ref": "#/$defs/point"
+        },
+        "chin": {
+          "$ref": "#/$defs/point"
+        },
+        "neck": {
+          "$ref": "#/$defs/point"
+        },
+        "shoulderLeft": {
+          "$ref": "#/$defs/point"
+        },
+        "shoulderRight": {
+          "$ref": "#/$defs/point"
+        },
+        "hips": {
+          "$ref": "#/$defs/point"
+        },
+        "headTop": {
+          "$ref": "#/$defs/point"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+    },
+    "layer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "role",
+        "artwork",
+        "placement"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "role": {
+          "description": "Semantic component this layer belongs to. Generic 0.1 roles (eye, mouth, hair, body, clothing) stay valid. Paired roles need a side (checked in code).",
+          "enum": [
+            "body",
+            "torso",
+            "neck",
+            "arm-upper",
+            "arm-lower",
+            "hand",
+            "leg",
+            "clothing",
+            "clothing-top",
+            "clothing-bottom",
+            "head",
+            "face",
+            "ear",
+            "cheek-blush",
+            "eye",
+            "eye-white",
+            "iris",
+            "eye-highlight",
+            "eyelash-upper",
+            "eyelash-lower",
+            "eye-closed",
+            "eyebrow",
+            "nose",
+            "mouth",
+            "mouth-interior",
+            "teeth",
+            "tongue",
+            "lip-upper",
+            "lip-lower",
+            "hair",
+            "hair-front",
+            "hair-side",
+            "hair-back",
+            "accessory",
+            "other"
+          ]
+        },
+        "artwork": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "mediaType",
+            "sha256"
+          ],
+          "properties": {
+            "path": {
+              "description": "POSIX path relative to the IR file. May not leave the IR file's directory.",
+              "type": "string",
+              "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[A-Za-z0-9._/-]+$"
+            },
+            "mediaType": {
+              "const": "image/png"
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        "placement": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "x",
+            "y"
+          ],
+          "properties": {
+            "x": {
+              "type": "integer"
+            },
+            "y": {
+              "type": "integer"
+            }
+          }
+        },
+        "side": {
+          "description": "The character's own side, for paired parts.",
+          "enum": [
+            "left",
+            "right"
+          ]
+        },
+        "depth": {
+          "description": "Optional depth hint for parallax: -1 furthest back, 0 face plane, 1 nearest. Defaults by role.",
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        }
+      }
+    },
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y"
+      ],
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      }
+    }
+  }
+}

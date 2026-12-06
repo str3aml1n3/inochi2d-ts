@@ -79,8 +79,24 @@ done
 export DUB_HOME="$WORK/dub-home"
 rm -rf "$DUB_HOME"
 mkdir -p "$DUB_HOME"
+# Patched copies of dependencies (patches/deps/<name>/*.patch, ADR-0008).
+# Both variants use them: they are toolchain fixes, not SDK changes.
+rm -rf "$WORK/deps-patched"
+for d in "$HERE"/patches/deps/*/; do
+  [[ -d "$d" ]] || continue
+  name="$(basename "$d")"
+  mkdir -p "$WORK/deps-patched"
+  cp -r "$WORK/src/$name" "$WORK/deps-patched/$name"
+  for p in "$d"*.patch; do
+    git -C "$WORK/deps-patched/$name" apply "$p"
+  done
+done
+
 for nv in $DEP_VERSIONS; do
-  dub add-local "$WORK/src/${nv%%=*}" "${nv#*=}" >/dev/null
+  name="${nv%%=*}"
+  src="$WORK/src/$name"
+  [[ -d "$WORK/deps-patched/$name" ]] && src="$WORK/deps-patched/$name"
+  dub add-local "$src" "${nv#*=}" >/dev/null
 done
 
 build_variant() { # variant sdk_dir

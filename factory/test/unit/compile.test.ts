@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { canonicalDiff, compileCharacter } from "../../src/pipeline/compile.js";
-import { minimalFixture } from "../../scripts/make-minimal-fixture.js";
+import { FIXTURES } from "../../scripts/make-fixtures.js";
 
 const FIXTURE_DIR = fileURLToPath(new URL("../fixtures/characters/minimal", import.meta.url));
 const tmp = () => mkdtempSync(join(tmpdir(), "factory-"));
@@ -24,11 +24,13 @@ function edit(dir: string, f: (ir: any) => void) {
 }
 
 describe("compile pipeline, pre-SDK stages", () => {
-  it("committed fixture equals the generator's output", () => {
-    const { files, ir } = minimalFixture();
-    expect(JSON.parse(readFileSync(join(FIXTURE_DIR, "character.json"), "utf8"))).toEqual(ir);
-    for (const [rel, data] of Object.entries(files)) expect(Buffer.from(readFileSync(join(FIXTURE_DIR, rel))).equals(Buffer.from(data))).toBe(true);
-  });
+  for (const [name, make] of Object.entries(FIXTURES))
+    it(`committed ${name} fixture equals the generator's output`, () => {
+      const { files, ir } = make();
+      const dir = join(FIXTURE_DIR, "..", name);
+      expect(JSON.parse(readFileSync(join(dir, "character.json"), "utf8"))).toEqual(ir);
+      for (const [rel, data] of Object.entries(files)) expect(Buffer.from(readFileSync(join(dir, rel))).equals(Buffer.from(data)), rel).toBe(true);
+    });
 
   it("fails at native-build with diagnostics when the bridge is not built", () => {
     const r = compileCharacter(join(FIXTURE_DIR, "character.json"), { outDir: tmp(), bridge: null });

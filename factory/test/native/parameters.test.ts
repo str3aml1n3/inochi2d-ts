@@ -66,7 +66,19 @@ beforeAll(() => {
   dir = tmp();
   const base = compileCharacter(IR, { outDir: dir, bridge: bridge() });
   if (!base.ok) throw new Error("minimal character did not compile");
-  plan = { ...(JSON.parse(readFileSync(join(dir, "minimal.plan.json"), "utf8")) as PuppetPlan), parameters: PARAMETERS };
+  // A flat hand-made rig on the minimal character's textures: this file tests
+  // SDK parameter mechanics, independent of the generated rig.
+  const generated = JSON.parse(readFileSync(join(dir, "minimal.plan.json"), "utf8")) as PuppetPlan;
+  const quad = (hw: number, hh: number) => ({ vertices: [-hw, -hh, hw, -hh, hw, hh, -hw, hh], uvs: [0, 0, 1, 0, 1, 1, 0, 1], indices: [0, 1, 2, 2, 3, 0] });
+  plan = {
+    ...generated,
+    nodes: [
+      { type: "Node", name: "Minimal Test Character", translation: [0, 0] },
+      { type: "Part", name: "Body", parent: 0, translation: [0, 4], zsort: 1, textures: [0], mesh: quad(4, 6) },
+      { type: "Part", name: "Head", parent: 0, translation: [0, -5], zsort: 0, textures: [1], mesh: quad(3, 3) },
+    ],
+    parameters: PARAMETERS,
+  };
   writeFileSync(join(dir, "rigged.plan.json"), JSON.stringify(plan));
   puppet = join(dir, "rigged.inp2");
   const built = bridgeBuild(bridge().patched, join(dir, "rigged.plan.json"), puppet);

@@ -7,9 +7,10 @@ A code-only pipeline that turns a character specification into a native
 character IR (layered PNG artwork) becomes a puppet plan. The **official
 Inochi2D SDK** then constructs the puppet, serializes it and writes it as INP2.
 The official runtime loads it back, and the pipeline checks the result. The
-generated rig is still one textured quad per layer. Plans can already carry
-parameters with value and deformation bindings (plan 0.2.0, ADR-0007); they
-save, load and move the puppet, but nothing generates them from the IR yet.
+rig is generated from layer roles (ADR-0008): grid meshes, a body group
+pivoting at the hips and a head group at the neck, and three parameters
+(Head Angle, Body Angle, Breath). A pose-check stage proves in the official
+runtime that each parameter moves exactly the parts it should.
 
 Docs: [architecture](../docs/factory/architecture.md) ·
 [INP2 investigation](../docs/factory/inp2-investigation.md) ·

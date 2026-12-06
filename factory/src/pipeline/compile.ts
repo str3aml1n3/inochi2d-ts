@@ -2,7 +2,7 @@
  * Headless compiler pipeline: character IR (0.1.0) -> native INP2 puppet.
  *
  *   read-ir -> validate-ir -> load-artwork -> build-plan -> native-build
- *     -> verify-stream -> runtime-load -> upstream-check
+ *     -> verify-stream -> runtime-load -> pose-check -> upstream-check
  *
  * Construction, serialization and loading all happen in the official
  * Inochi2D SDK (factory/native, see docs/decisions/0005). TypeScript only
@@ -17,14 +17,14 @@ import { isDeepStrictEqual } from "node:util";
 import { decodeINP2, toCanonical, type Canonical, DataObject } from "../inp2/index.js";
 import { IR_SCHEMA_PATH, validateIR, type IRIssue } from "../ir/validate.js";
 import { IR_VERSION, type CharacterIR } from "../ir/types.js";
-import { bridgeBuild, bridgeDump, bridgeInspect, sdkPin, type Bridge, type InspectedNode, type Inspection } from "../native/bridge.js";
+import { bridgeBuild, bridgeDump, bridgeInspect, bridgePose, sdkPin, type Bridge, type InspectedNode, type Inspection } from "../native/bridge.js";
 import { planFromIR } from "../plan/from-ir.js";
 import { PLAN_VERSION, type PuppetPlan } from "../plan/types.js";
 import { PLAN_SCHEMA_PATH, planProblems } from "../plan/validate.js";
 import { sha256Hex } from "../util/hash.js";
 import { readPngInfo } from "../util/png.js";
 
-export const FACTORY_VERSION = "0.3.0";
+export const FACTORY_VERSION = "0.4.0";
 
 export type StageName =
   | "read-ir"
@@ -34,6 +34,7 @@ export type StageName =
   | "native-build"
   | "verify-stream"
   | "runtime-load"
+  | "pose-check"
   | "upstream-check";
 export type StageStatus = "pass" | "fail" | "known-upstream-defects";
 
@@ -224,6 +225,61 @@ export function structureMismatches(plan: PuppetPlan, art: { width: number; heig
   return problems;
 }
 
+export interface PoseCheckDetail {
+  parameter: string;
+  moved: string[];
+  /** Largest vertex displacement from rest, in puppet pixels, over all probes. */
+  maxShift: number;
+}
+
+/**
+ * Loads the puppet in the official runtime, poses each parameter at the min and
+ * max of each of its axes (others at their defaults), and compares every Part's
+ * deformed world-space vertices with the rest pose. A Part must move under a
+ * parameter exactly when it, or one of its ancestors, is bound to it.
+ */
+export function poseCheck(bin: string, file: string, plan: PuppetPlan): { problems: string[]; detail: PoseCheckDetail[] } {
+  const problems: string[] = [];
+  const detail: PoseCheckDetail[] = [];
+  const rest = bridgePose(bin, file);
+  if (!rest.ok) return { problems: [`rest pose failed: ${rest.error}`], detail };
+  const partNodes = plan.nodes.flatMap((n, i) => (n.type === "Part" ? [i] : []));
+  if (rest.parts.length !== partNodes.length) return { problems: [`${rest.parts.length} parts posed, expected ${partNodes.length}`], detail };
+  const finite = (parts: { vertices: number[] }[]) => parts.every((p) => p.vertices.every(Number.isFinite));
+  if (!finite(rest.parts)) problems.push("rest pose has non-finite vertices");
+  const isUnder = (node: number, ancestors: Set<number>): boolean => {
+    for (let n: number | undefined = node; n !== undefined; n = plan.nodes[n]!.parent) if (ancestors.has(n)) return true;
+    return false;
+  };
+
+  for (const param of plan.parameters ?? []) {
+    const bound = new Set(param.bindings.map((b) => b.node));
+    const expected = partNodes.filter((n) => isUnder(n, bound));
+    const shift = new Map<number, number>();
+    for (const axis of param.isVec2 ? [0, 1] : [0])
+      for (const end of [param.min[axis]!, param.max[axis]!]) {
+        const value: [number, number] = [...param.defaults];
+        value[axis] = end;
+        const r = bridgePose(bin, file, { [param.name]: param.isVec2 ? value : value[0] });
+        if (!r.ok) {
+          problems.push(`${param.name} = ${value.join(",")}: pose failed: ${r.error}`);
+          continue;
+        }
+        if (!finite(r.parts)) problems.push(`${param.name} = ${value.join(",")}: non-finite vertices`);
+        r.parts.forEach((p, k) => {
+          const d = Math.max(0, ...p.vertices.map((v, j) => Math.abs(v - rest.parts[k]!.vertices[j]!)));
+          shift.set(partNodes[k]!, Math.max(shift.get(partNodes[k]!) ?? 0, d));
+        });
+      }
+    const moved = partNodes.filter((n) => (shift.get(n) ?? 0) > 1e-3);
+    const name = (n: number) => plan.nodes[n]!.name;
+    if (!isDeepStrictEqual(moved, expected))
+      problems.push(`${param.name} moved [${moved.map(name).join(", ")}], expected [${expected.map(name).join(", ")}]`);
+    detail.push({ parameter: param.name, moved: moved.map(name), maxShift: Math.round(Math.max(0, ...shift.values()) * 1000) / 1000 });
+  }
+  return { problems, detail };
+}
+
 export function compileCharacter(irPath: string, options: CompileOptions): CompileResult {
   mkdirSync(options.outDir, { recursive: true });
   const report: BuildReport = {
@@ -330,6 +386,11 @@ export function compileCharacter(irPath: string, options: CompileOptions): Compi
         ...loaded.inspection.messages,
       ]);
     pass("runtime-load", { sdk: "patched", knownRoundTripLosses: diff });
+
+    // pose-check: every parameter moves exactly the parts it is bound to (or their descendants).
+    const posed = poseCheck(options.bridge.patched, puppetPath, plan);
+    if (posed.problems.length) throw new StageFailure("pose-check", "a parameter does not move what it is bound to", posed.problems);
+    pass("pose-check", { parameters: posed.detail });
 
     // upstream-check: what the unmodified pinned SDK does with the same file.
     const pristine = bridgeInspect(options.bridge.pristine, puppetPath);

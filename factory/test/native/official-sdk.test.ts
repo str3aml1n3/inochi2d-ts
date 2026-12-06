@@ -89,6 +89,7 @@ describe("headless compiler: minimal character", () => {
       "native-build:pass",
       "verify-stream:pass",
       "runtime-load:pass",
+      "pose-check:pass",
       "upstream-check:known-upstream-defects",
     ]);
     const rt = JSON.parse(readFileSync(r.runtimePath!, "utf8"));
@@ -96,10 +97,20 @@ describe("headless compiler: minimal character", () => {
       { width: 8, height: 12, channels: 4 },
       { width: 6, height: 6, channels: 4 },
     ]);
-    expect(rt.root.children[0].children.map((n: any) => [n.type, n.name, n.translation, n.zsort, n.mesh])).toEqual([
-      ["Part", "Body", [0, 4], 1, { vertices: 4, triangles: 2 }],
-      ["Part", "Head", [0, -5], 0, { vertices: 4, triangles: 2 }],
+    const flat: any[] = [];
+    const walk = (n: any) => {
+      flat.push([n.type, n.name, n.translation, n.zsort, n.mesh]);
+      n.children.forEach(walk);
+    };
+    rt.root.children.forEach(walk);
+    expect(flat).toEqual([
+      ["Node", "Minimal Test Character", [0, 0], undefined, undefined],
+      ["Node", "Body Group", [0, 10], undefined, undefined],
+      ["Part", "Body", [0, -6], 1, { vertices: 4, triangles: 2 }],
+      ["Node", "Head Group", [0, -12], undefined, undefined],
+      ["Part", "Head", [0, -3], 0, { vertices: 4, triangles: 2 }],
     ]);
+    expect(rt.parameters.map((p: any) => p.name)).toEqual(["Head Angle", "Body Angle", "Breath"]);
   });
 
   it("round trip is lossless: the runtime re-serializes exactly what was written", () => {

@@ -1,0 +1,153 @@
+{
+  "irVersion": "0.1.0",
+  "character": {
+    "id": "chibi",
+    "name": "Chibi Test Character"
+  },
+  "canvas": {
+    "width": 160,
+    "height": 256
+  },
+  "layers": [
+    {
+      "id": "body",
+      "name": "Body",
+      "role": "body",
+      "artwork": {
+        "path": "layers/body.png",
+        "mediaType": "image/png",
+        "sha256": "3cbc2fe63140a5078e4bfb6c421c2982b7d50e3a4448df589ddbbeb94c971170"
+      },
+      "placement": {
+        "x": 40,
+        "y": 120
+      }
+    },
+    {
+      "id": "clothing",
+      "name": "Shirt",
+      "role": "clothing",
+      "artwork": {
+        "path": "layers/clothing.png",
+        "mediaType": "image/png",
+        "sha256": "517cc7cdc0ef54ba2908bba2c31831d08444a7184541800c6dc65c469db090ea"
+      },
+      "placement": {
+        "x": 38,
+        "y": 150
+      }
+    },
+    {
+      "id": "head",
+      "name": "Head",
+      "role": "head",
+      "artwork": {
+        "path": "layers/head.png",
+        "mediaType": "image/png",
+        "sha256": "e05bac3e4745af5fb2c2173a90ad259bb85498399fdb62413f5b71c7881c460d"
+      },
+      "placement": {
+        "x": 32,
+        "y": 30
+      }
+    },
+    {
+      "id": "eye-left",
+      "name": "Left Eye",
+      "role": "eye",
+      "artwork": {
+        "path": "layers/eye-left.png",
+        "mediaType": "image/png",
+        "sha256": "c96dade2966939f148fb65fddf313469b15ccfdf53b1fdc912345b15df737b8d"
+      },
+      "placement": {
+        "x": 55,
+        "y": 70
+      }
+    },
+    {
+      "id": "eye-right",
+      "name": "Right Eye",
+      "role": "eye",
+      "artwork": {
+        "path": "layers/eye-right.png",
+        "mediaType": "image/png",
+        "sha256": "c96dade2966939f148fb65fddf313469b15ccfdf53b1fdc912345b15df737b8d"
+      },
+      "placement": {
+        "x": 91,
+        "y": 70
+      }
+    },
+    {
+      "id": "eyebrows",
+      "name": "Eyebrows",
+      "role": "eyebrow",
+      "artwork": {
+        "path": "layers/eyebrows.png",
+        "mediaType": "image/png",
+        "sha256": "a928a5744e9196ad358b66659aa93c7d279d60f5cb2249ee00aad2a8f0cdd659"
+      },
+      "placement": {
+        "x": 55,
+        "y": 58
+      }
+    },
+    {
+      "id": "nose",
+      "name": "Nose",
+      "role": "nose",
+      "artwork": {
+        "path": "layers/nose.png",
+        "mediaType": "image/png",
+        "sha256": "e02a588bc192e8f254d50b99a9f7ec9f0070afa66f4de5f8b770e16611fdb4e6"
+      },
+      "placement": {
+        "x": 77,
+        "y": 86
+      }
+    },
+    {
+      "id": "mouth",
+      "name": "Mouth",
+      "role": "mouth",
+      "artwork": {
+        "path": "layers/mouth.png",
+        "mediaType": "image/png",
+        "sha256": "2cecb084070947717fcbf735de09b77efbad2aac97b4358912b80f8f9db72478"
+      },
+      "placement": {
+        "x": 70,
+        "y": 100
+      }
+    },
+    {
+      "id": "hair",
+      "name": "Hair",
+      "role": "hair",
+      "artwork": {
+        "path": "layers/hair.png",
+        "mediaType": "image/png",
+        "sha256": "51d6b1552d0d334ffaebdd8d9c636b213ac9683a19c5d27eefb7dd222e169031"
+      },
+      "placement": {
+        "x": 28,
+        "y": 20
+      }
+    },
+    {
+      "id": "badge",
+      "name": "Badge",
+      "role": "accessory",
+      "artwork": {
+        "path": "layers/badge.png",
+        "mediaType": "image/png",
+        "sha256": "60aff7ab0668da7addd032023a4f45a4cb4d9f30d56f86c8291a8cdfdcf5df88"
+      },
+      "placement": {
+        "x": 100,
+        "y": 180
+      }
+    }
+  ]
+}

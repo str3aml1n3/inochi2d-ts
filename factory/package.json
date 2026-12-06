@@ -1,6 +1,6 @@
 {
   "name": "@inochi-factory/core",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Inochi Factory: code-only character pipeline that emits native Inochi2D INP2 puppets.",
   "type": "module",

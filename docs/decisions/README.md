@@ -12,3 +12,4 @@ A decision is changed by adding a new record that supersedes the old one, not by
 | [0005](0005-reuse-official-sdk-headless.md) | Build puppets headlessly with the official SDK; no custom INP2 serializer | Accepted; pin superseded by 0007 |
 | [0006](0006-pinned-sdk-defects-and-patches.md) | Defects in the pinned SDK, the local patches, and what "loads" means | Accepted; pin, patches and loss list superseded by 0007 |
 | [0007](0007-repin-for-parameters.md) | Re-pin to the last complete parameter system and patch it locally | Accepted |
+| [0008](0008-generated-rig.md) | Generate a basic rig from layer roles, and prove it moves | Accepted |

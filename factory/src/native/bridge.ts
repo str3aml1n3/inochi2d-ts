@@ -30,7 +30,7 @@ export function sdkPin(): { repository: string; commit: string; ldc: string; pat
   const sdk = /INOCHI2D_SDK="[^|]+\|([^|]+)\|([0-9a-f]{40})"/.exec(env);
   const ldc = /LDC_VERSION="([^"]+)"/.exec(env);
   if (!sdk || !ldc) throw new Error("native/pins.env is malformed");
-  const patches = readdirSync(`${NATIVE_DIR}/patches`)
+  const patches = (readdirSync(`${NATIVE_DIR}/patches`, { recursive: true }) as string[])
     .filter((f) => f.endsWith(".patch"))
     .sort()
     .map((file) => ({ file, sha256: createHash("sha256").update(readFileSync(`${NATIVE_DIR}/patches/${file}`)).digest("hex") }));

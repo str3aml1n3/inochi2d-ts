@@ -11,10 +11,16 @@ const sizes = [
 ];
 const plan = () => planFromIR(ir(), sizes, ["t/body.png", "t/head.png"]);
 
-describe("IR -> puppet plan", () => {
-  it("makes one group node and one textured quad Part per layer", () => {
+describe("IR -> puppet plan (generated rig)", () => {
+  it("groups layers by role: body group at the hips, head group at the neck, one Part per layer", () => {
     const p = plan();
-    expect(p.nodes.map((n) => `${n.type}:${n.name}`)).toEqual(["Node:Minimal Test Character", "Part:Body", "Part:Head"]);
+    expect(p.nodes.map((n) => `${n.type}:${n.name}:${n.parent ?? "-"}`)).toEqual([
+      "Node:Minimal Test Character:-",
+      "Node:Body Group:0",
+      "Part:Body:1",
+      "Node:Head Group:1",
+      "Part:Head:3",
+    ]);
     expect(p.textures).toEqual([
       { path: "t/body.png", encoding: "png" },
       { path: "t/head.png", encoding: "png" },
@@ -22,16 +28,33 @@ describe("IR -> puppet plan", () => {
     expect(planProblems(p)).toEqual([]);
   });
 
-  it("centres each quad on its layer, relative to the canvas centre", () => {
-    const body = plan().nodes[1]!;
-    // canvas 16x20, body 8x12 at (4,8): centre (8,14) -> (0,4)
-    expect(body.translation).toEqual([0, 4]);
-    expect(body.type === "Part" && body.mesh.vertices).toEqual([-4, -6, 4, -6, 4, 6, -4, 6]);
+  it("places groups at their pivots and parts relative to their parent", () => {
+    // canvas 16x20: body rect x -4..4, y -2..10 (centre 0,4); head rect x -3..3, y -8..-2 (centre 0,-5)
+    expect(plan().nodes.map((n) => n.translation)).toEqual([[0, 0], [0, 10], [0, -6], [0, -12], [0, -3]]);
+    const body = plan().nodes[2]!;
+    expect(body.type === "Part" && body.mesh.vertices).toEqual([-4, -6, 4, -6, -4, 6, 4, 6]);
   });
 
   it("puts later IR layers in front (lower zsort is drawn later in Inochi2D)", () => {
-    const [, body, head] = plan().nodes;
-    expect(body?.type === "Part" && head?.type === "Part" && body.zsort > head.zsort).toBe(true);
+    const parts = plan().nodes.filter((n) => n.type === "Part");
+    expect(parts.map((n) => [n.name, n.type === "Part" && n.zsort])).toEqual([["Body", 1], ["Head", 0]]);
+  });
+
+  it("generates head angle, body angle and breath parameters", () => {
+    const params = plan().parameters!;
+    expect(params.map((p) => [p.name, p.isVec2, p.bindings.map((b) => `${plan().nodes[b.node]!.name}.${b.property}`)])).toEqual([
+      ["Head Angle", true, ["Head Group.transform.t.x", "Head Group.transform.t.y"]],
+      ["Body Angle", false, ["Body Group.transform.r.z"]],
+      ["Breath", false, ["Body.deform", "Head Group.transform.t.y"]],
+    ]);
+  });
+
+  it("breath lifts the top of the body and leaves the hips in place", () => {
+    const breath = plan().parameters!.find((p) => p.name === "Breath")!;
+    // body is 12 tall, rise = 0.02 * 12 = 0.24 (rounded to 1/1024); top vertices at y = -12 in group space.
+    const rise = Math.round(0.24 * 1024) / 1024;
+    expect(breath.bindings[0]!.values[1]![0]).toEqual([0, -rise, 0, -rise, 0, 0, 0, 0]);
+    expect(breath.bindings[1]!.values).toEqual([[0, null], [-rise, null]]);
   });
 
   it("is a pure function", () => {
@@ -43,9 +66,9 @@ describe("puppet plan validation", () => {
   const broken: [string, (p: any) => void, RegExp][] = [
     ["unknown node type", (p) => (p.nodes[0].type = "Bone"), /oneOf|const/],
     ["forward parent", (p) => (p.nodes[1].parent = 2), /earlier node/],
-    ["index out of range", (p) => (p.nodes[1].mesh.indices[0] = 9), /out of range/],
-    ["uv count mismatch", (p) => p.nodes[1].mesh.uvs.push(0, 0), /uvs/],
-    ["missing texture", (p) => (p.nodes[1].textures = [5]), /missing texture/],
+    ["index out of range", (p) => (p.nodes[2].mesh.indices[0] = 9), /out of range/],
+    ["uv count mismatch", (p) => p.nodes[2].mesh.uvs.push(0, 0), /uvs/],
+    ["missing texture", (p) => (p.nodes[2].textures = [5]), /missing texture/],
     ["path traversal", (p) => (p.textures[0].path = "../x.png"), /pattern/],
     ["wrong version", (p) => (p.planVersion = "0.0.9"), /constant/],
   ];
@@ -63,7 +86,7 @@ describe("plan parameters (schema 0.2.0)", () => {
   const base = { name: "P", isVec2: false, min: [-1, 0], max: [1, 0], defaults: [0, 0], axisPoints: [[0, 1], [0, 1]] };
 
   it("accepts a 1D value binding with unset keypoints", () => {
-    expect(planProblems(withParam({ ...base, bindings: [{ node: 1, property: "transform.t.y", values: [[1, null], [null, null]] }] }))).toEqual([]);
+    expect(planProblems(withParam({ ...base, bindings: [{ node: 2, property: "transform.t.y", values: [[1, null], [null, null]] }] }))).toEqual([]);
   });
 
   it("rejects axis points that do not rise from 0 to 1, and a 1D Y axis other than [0, 1]", () => {
